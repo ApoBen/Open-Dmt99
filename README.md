@@ -17,7 +17,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/boot.png" width="640" alt="Boot screen: a half wolf, half deer logo in front of a waveform, with the word Türk in Old Turkic letters">
+  <img src="docs/img/boot.gif" width="640" alt="Boot animation: a half wolf, half deer logo in front of a waveform, with the word Türk in Old Turkic letters">
+  <br><sub>The device firmware booting in an emulator. The logo is held longer here so it can be read.</sub>
 </p>
 
 > **Version 0.2.3 "Alpha of the Alpha":** A test build boots on a real DMT-99, takes readings, and responds to the buttons. Its accuracy has not been compared with a second multimeter yet. **Do not trust it on mains voltage, and never touch a conductor because it shows no voltage.**

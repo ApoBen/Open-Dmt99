@@ -17,7 +17,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/acilis.png" width="640" alt="Açılış ekranı: dalganın önünde yarı kurt yarı geyik logo ve Göktürk harfleriyle Türk yazısı">
+  <img src="docs/img/acilis.gif" width="640" alt="Açılış animasyonu: dalganın önünde yarı kurt yarı geyik logo ve Göktürk harfleriyle Türk yazısı">
+  <br><sub>Cihazdaki yazılımın öykünücüde kaydedilmiş açılışı. Logo, okunabilmesi için burada daha uzun bekler.</sub>
 </p>
 
 > **Sürüm 0.2.3 "Alfanın Alfası":** Deneme sürümü gerçek bir DMT-99'da açılıyor, ölçüm alıyor ve tuşlarla çalışıyor. Ölçümlerin doğruluğu henüz ikinci bir multimetreyle karşılaştırılmadı. **Şebeke geriliminde güvenmeyin, "gerilim yok" göstermesine dayanarak bir iletkene dokunmayın.**
