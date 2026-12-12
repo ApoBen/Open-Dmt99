@@ -22,6 +22,15 @@ shots:
 	./build/host
 	python3 tools/shots.py
 
+# Cihaz yazılımı. CROSS: rv32imac destekleyen herhangi bir riscv gcc öneki
+CROSS ?= riscv32-esp-elf-
+HWFLAGS = -std=c11 -Os -g -Wall -Wextra -Werror -march=rv32imac -mabi=ilp32 -msmall-data-limit=0 -ffreestanding -ffunction-sections -fdata-sections
+diag:
+	@mkdir -p build
+	$(CROSS)gcc $(HWFLAGS) -nostartfiles -T hw/link.ld -Wl,--gc-sections -o build/diag.elf hw/start.S hw/main_diag.c hw/sys.c hw/lcd.c hw/pwm.c hw/uart.c hw/keys.c hw/diag.c ui/gfx.c ui/theme.c ui/font_data.c -lc -lgcc
+	$(CROSS)objcopy -O binary build/diag.elf build/diag.bin
+	$(CROSS)size build/diag.elf
+
 clean:
 	rm -rf build
-.PHONY: test fonts shots clean
+.PHONY: test fonts shots diag clean

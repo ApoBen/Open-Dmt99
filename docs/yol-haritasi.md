@@ -107,6 +107,8 @@ Gizli tuş kombinasyonuyla açılır (tuşlar Aşama 1'den sonra seçilir); oyun
 - Şarj ekranı probları elektriksel olarak ayırmaz; ekranda ve README'de yazılır.
 - Yüksek gerilim uyarısı ve OL her temada görünür kalır.
 
+Oyunlar ayrı bir yazılım dosyası olarak derlenir; ana yazılımla aynı anda sığmaz.
+
 ## Güç tasarrufu (cihaz aşamasında, ölçerek)
 - Ekran yalnızca içerik değişince çizilir; sabit kare hızı yok.
 - İş yokken işlemci uyur (WFI), kesmeyle uyanır.
