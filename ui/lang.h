@@ -11,7 +11,7 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(MODE_AAC, "AC Akım", "AC Current") \
     X(MODE_RES, "Direnç", "Resistance") \
     X(MODE_CONT, "Süreklilik", "Continuity") \
-    X(MODE_DIODE, "Diyot", "Diode") \
+    X(MODE_DIODE, "Diyot / Süreklilik", "Diode / Continuity") \
     X(MODE_CAP, "Kapasite", "Capacitance") \
     X(MODE_FREQ, "Frekans", "Frequency") \
     X(MODE_DUTY, "Doluluk oranı", "Duty cycle") \

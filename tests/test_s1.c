@@ -30,7 +30,7 @@ int main(void) {
         gfx_text(&b2, &f->s, 272 - gfx_text_w(&f->s, st), 25, st, t->dim, t->bg);
         const dc_t d2 = {&u, &b2, t, f, 1000}; dr_battery(&d2, 284, 14); EQ();
     }
-    u.have = false; dr_head(&d, 14, 25, 14, t->bg); // ölçüm yok: yalnızca "Otomatik ölçüm" ve pil
-    gfx_text(&b2, &f->m, 14, 25, tr(0, STR_MODE_AUTO), t->fg, t->bg); const dc_t d2 = {&u, &b2, t, f, 1000}; dr_battery(&d2, 284, 14); EQ();
+    u.have = false; dr_head(&d, 14, 25, 14, t->bg); // ölçüm yok: yalnızca seçilen mod ve pil
+    gfx_text(&b2, &f->m, 14, 25, tr(0, STR_MODE_AUTO + u.r.mode), t->fg, t->bg); const dc_t d2 = {&u, &b2, t, f, 1000}; dr_battery(&d2, 284, 14); EQ();
     puts("test_s1 OK");
 }

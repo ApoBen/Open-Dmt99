@@ -42,7 +42,7 @@ void dr_value(const dc_t *d, const font_t *f, int base, int right) {
 void dr_head(const dc_t *d, int x, int base, int bat_y, uint16_t bg) {
     const reading_t *r = &d->u->r;
     bool have = d->u->have;
-    int e = gfx_text(d->b, &d->f->m, x, base, S(STR_MODE_AUTO + (have ? r->mode : MD_AUTO)), d->t->fg, bg);
+    int e = gfx_text(d->b, &d->f->m, x, base, S(STR_MODE_AUTO + r->mode), d->t->fg, bg);
     if (have) {
         if (r->mode == MD_VAC || r->mode == MD_AAC) gfx_text(d->b, &d->f->s, e + 8, base, S(STR_TRMS), d->t->dim, bg);
         int id = r->hold ? STR_HOLD : r->automode ? STR_MODE_AUTO : r->autorange ? STR_AUTORANGE : STR_MANUAL;

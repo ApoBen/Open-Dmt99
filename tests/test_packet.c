@@ -1,3 +1,4 @@
+#include <string.h>
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../meter/packet.c"
 #include "../third_party/potat99/dmt99_asic.c"
@@ -29,5 +30,6 @@ int main(void) {
     for (int i = 0; i < 13 * 256; i++) { b[i / 256] = (uint8_t)i; for (size_t n = 0; n <= 13; n++) packet_read(b, n, &m, &r); if (i % 256 == 255) b[i / 256] = i / 256 == 0 ? 0x5a : i / 256 == 1 ? 0xa5 : 0; assert(m < MD_N); }
     for (int i = 0; i < 4; i++) b[2 + i] = 0;
     b[6] = b[7] = b[8] = 0; m = MD_CAP; assert(packet_read(b, 12, &m, &r) && r.st == RD_BUSY); // kondansatörde boş ekran: ölçülüyor
+    { uint8_t m = packet_mode(0x0E); reading_t r; assert(m == MD_DIODE); for (unsigned i = 0; i < sizeof packets / sizeof *packets; i++) { if (!strcmp(packets[i].name, "continuity_open")) assert(packet_read(packets[i].b, packets[i].n, &m, &r) && r.mode == MD_DIODE && r.st == RD_OL && !r.automode); if (!strcmp(packets[i].name, "resistance_1kohm") && packet_read(packets[i].b, packets[i].n, &m, &r)) assert(r.mode == MD_CONT); } }
     puts("test_packet OK");
 }

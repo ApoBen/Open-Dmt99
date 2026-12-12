@@ -4,9 +4,11 @@
 
 static const uint8_t units[22] = {[6] = UN_V, [7] = UN_MV, [8] = UN_UA, [9] = UN_MA, [10] = UN_A, [11] = UN_OHM, [12] = UN_KOHM, [13] = UN_MOHM,
                                   [15] = UN_NF, [16] = UN_UF, [17] = UN_MF, [18] = UN_HZ, [19] = UN_KHZ, [20] = UN_MHZ, [21] = UN_C};
-// shortcut: 0x0e modunun anlamı bilinmiyor, MD_AUTO sayılır; cihazda görülünce eklenecek
-static const uint8_t events[0x17] = {[0x09] = MD_NCV, [0x0a] = MD_CAP, [0x0b] = MD_RES, [0x0c] = MD_VDC, [0x0d] = MD_VAC, [0x0f] = MD_FREQ, [0x10] = MD_ADC,
+// 0x0e: diyot/süreklilik; boştaki kaydın " .0L V" göstermesinden çıkarıldı, cihazda doğrulanacak
+static const uint8_t events[0x17] = {[0x09] = MD_NCV, [0x0a] = MD_CAP, [0x0b] = MD_RES, [0x0c] = MD_VDC, [0x0d] = MD_VAC, [0x0e] = MD_DIODE, [0x0f] = MD_FREQ, [0x10] = MD_ADC,
                                      [0x11] = MD_ADC, [0x12] = MD_TEMP, [0x13] = MD_LIVE, [0x15] = MD_AAC, [0x16] = MD_AAC};
+
+uint8_t packet_mode(uint8_t id) { return id < sizeof events ? events[id] : MD_AUTO; }
 
 // Otomatik modda çip modu bildirmez; birimden anlaşılır.
 static uint8_t mode_of(const dmt99_rx *x) {
@@ -30,6 +32,7 @@ bool packet_read(const uint8_t *p, size_t n, uint8_t *mode, reading_t *r) {
         return false;
     }
     reading_t o = {RD_OK, 0, 0, *mode, units[x.unit_code], true, false, *mode == MD_AUTO};
+    if (*mode == MD_DIODE && o.unit >= UN_OHM && o.unit <= UN_MOHM) o.mode = MD_CONT;
     uint8_t level;
     if (dmt99_host_ui_status(&x, *mode == MD_NCV ? 0x09 : *mode == MD_LIVE ? 0x13 : 0, &level)) {
         o.value = level;

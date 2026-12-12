@@ -16,5 +16,6 @@ int main(void) {
     assert(F(MD_RES, RD_OK, 1, 0, UN_OHM, 9000) && cont_tick(&c, 9999) && !cont_tick(&c, 10000)); // 1000 ms paket yok
     assert(!F(MD_VDC, RD_OK, 1, 0, UN_V, 11000) && !F(MD_DIODE, RD_OK, 1, 0, UN_V, 11100) && !F(MD_RES, RD_NONE, 0, 0, UN_OHM, 11200) && !F(MD_RES, RD_BUSY, 0, 0, UN_OHM, 11300));
     c = (cont_t){0}; assert(F(MD_RES, RD_OK, 1, 0, UN_OHM, 4294967290u) && cont_tick(&c, 900) && !cont_tick(&c, 1100));
+    c = (cont_t){0}; assert(F(MD_DIODE, RD_OK, 12, 3, UN_V, 100) && !F(MD_DIODE, RD_OK, 560, 3, UN_V, 300) && F(MD_DIODE, RD_OK, 29, 0, UN_MV, 400) && !F(MD_DIODE, RD_OL, 0, 0, UN_V, 500)); // diyot/süreklilik
     puts("test_cont OK");
 }

@@ -10,9 +10,9 @@
 
 enum { K_AUTO = 1, K_V = 2, K_NCV = 4, K_HOLD = 8, K_A = 16, K_POWER = 32 }; // keys_raw bitleri
 enum { ID_AUTO = 0x14 };
-static const uint8_t v_ids[] = {0x0C, 0x0D, 0x0B, 0x0A, 0x0F, 0x12}; // V=, V~, ohm, kapasite, Hz, sıcaklık
+static const uint8_t v_ids[] = {0x0C, 0x0D, 0x0B, 0x0E, 0x0A, 0x0F}; // V=, V~, ohm, diyot/süreklilik, kapasite, Hz
 static const uint8_t a_ids[] = {0x11, 0x10, 0x16, 0x15};             // mA=, A=, mA~, A~
-static const uint8_t n_ids[] = {0x09, 0x13};                         // NCV, canlı uç
+static const uint8_t n_ids[] = {0x09, 0x13, 0x12};                   // NCV, canlı uç, sıcaklık
 
 static ui_t u;
 static cont_t ct;
@@ -22,20 +22,27 @@ static uint8_t mode, id = ID_AUTO, tries;
 static uint32_t t_cmd;
 static struct { uint8_t n, b[13]; } q[8];
 static uint8_t q_in, q_out;
+static keys_t k;
+static uint8_t ev_down, ev_up; // ana döngünün henüz işlemediği tuşlar
 
 static void request(uint8_t next) {
     id = next;
     tries = 3;
     t_cmd = now_ms();
     hold = have_last = u.have = false;
+    u.r.mode = packet_mode(id); // başlık çipin yanıtını beklemesin
+    u.r.automode = id == ID_AUTO;
     uart_command(id);
 }
 static uint8_t next_of(const uint8_t *ids, int n) {
     for (int i = 0; i < n; i++) if (ids[i] == id) return ids[(i + 1) % n];
     return ids[0];
 }
-// Bantlar arasında da çağrılır: paket kaçmaz, kısa devre sesi ekranı beklemez.
+// Bantlar arasında da çağrılır: paket ve kısa basış kaçmaz, kısa devre sesi ekranı beklemez.
 static void poll(void) {
+    uint8_t before = k.down;
+    ev_down |= keys_step(&k, keys_raw(), now_ms());
+    ev_up |= before & (uint8_t)~k.down;
     uint8_t n = (uint8_t)uart_frame(q[q_in].b);
     uint32_t t = now_ms();
     if (n) {
@@ -71,6 +78,7 @@ static void draw(uint32_t splash_ms, bool splash) {
         lcd_band(&b);
         poll();
         sys_feed();
+        if (ev_down && !splash) return; // tuşa basıldı: yarım kareyi bırak, hemen işle
     }
 }
 static int menu_key(uint8_t k) {
@@ -78,7 +86,6 @@ static int menu_key(uint8_t k) {
 }
 
 int main(void) {
-    keys_t k = {0};
     power_t pw = {0};
     settings_t set;
     sys_init();
@@ -96,15 +103,16 @@ int main(void) {
     while ((ms = now_ms() - t0) < 1000) { draw(ms, true); bl_set(set.brightness); }
     request(ID_AUTO);
 
-    bool released = false, long_done = false, was_short = false;
+    bool released = false, long_done = false;
     int pattern = BEEP_NONE;
     for (;;) {
         uint32_t t = now_ms();
-        uint8_t before = k.down, down = keys_step(&k, keys_raw(), t), up = before & (uint8_t)~k.down;
+        poll();
+        uint8_t down = ev_down, up = ev_up;
+        ev_down = ev_up = 0;
         uint32_t held = keys_held(&k, t);
         bool dirty = down || up || q_in != q_out;
         sys_feed();
-        poll();
         bool charging = rd(PA + INDR) >> 8 & 1;
         if (charging != (u.screen == SCR_CHARGE)) { ui_charging(&u, charging); hold = false; dirty = true; }
         packets();
@@ -128,8 +136,6 @@ int main(void) {
         bool fresh = u.have && u.r.st == RD_OK && t - u.t_rd < UI_STALE_MS;
         bool live = fresh && (u.r.mode == MD_LIVE || u.r.mode == MD_NCV) && u.r.value > 0;
         bool sh = ui_short(&u, t);
-        if (sh && !was_short && !cont_on) { pattern = BEEP_SHORT; t_beep = t; }
-        was_short = sh;
         beep_set(u.set.buzzer && u.screen != SCR_CHARGE && (cont_on || (live && t / 100 % 2) || beep_on(&u.set, pattern, t - t_beep)));
 
         int32_t lim = u.r.unit == UN_MV ? 30000 : 30;
