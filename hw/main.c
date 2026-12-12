@@ -10,9 +10,9 @@
 
 enum { K_AUTO = 1, K_V = 2, K_NCV = 4, K_HOLD = 8, K_A = 16, K_POWER = 32 }; // keys_raw bitleri
 enum { ID_DIODE = 0x0E, ID_AUTO = 0x14 };
-static const uint8_t v_ids[] = {0x0C, 0x0D, 0x0B, 0x0E, 0x0A, 0x0F}; // V=, V~, ohm, diyot/süreklilik, kapasite, Hz
+static const uint8_t v_ids[] = {0x0C, 0x0D, 0x0B, 0x0E, 0x0A};      // V=, V~, ohm, diyot/süreklilik, kapasite
 static const uint8_t a_ids[] = {0x11, 0x10, 0x16, 0x15};             // mA=, A=, mA~, A~
-static const uint8_t n_ids[] = {0x09, 0x13, 0x12};                   // NCV, canlı uç, sıcaklık
+static const uint8_t n_ids[] = {0x09, 0x13, 0x0F, 0x12};             // NCV, canlı uç, Hz, sıcaklık
 
 static ui_t u;
 static cont_t ct;
@@ -93,7 +93,8 @@ static void draw(uint32_t splash_ms, bool splash) {
     }
 }
 static int menu_key(uint8_t k) {
-    return k & K_V ? KEY_UP : k & K_A ? KEY_DOWN : k & K_HOLD ? KEY_LEFT : k & K_NCV ? KEY_RIGHT : k & K_AUTO ? KEY_OK : -1;
+    // tuşlar yön tuşu gibi dizili: HOLD üstte, NCV altta, mA solda, V sağda, AUTO ortada
+    return k & K_HOLD ? KEY_UP : k & K_NCV ? KEY_DOWN : k & K_A ? KEY_LEFT : k & K_V ? KEY_RIGHT : k & K_AUTO ? KEY_OK : -1;
 }
 
 int main(void) {
