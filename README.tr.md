@@ -20,7 +20,7 @@
   <img src="docs/img/acilis.png" width="640" alt="Açılış ekranı: dalganın önünde yarı kurt yarı geyik logo ve Göktürk harfleriyle Türk yazısı">
 </p>
 
-> **Geliştirme durumu:** Yayınlanmış bir sürüm yok, buradaki hiçbir şey henüz cihaza yüklenemez. Arayüz bilgisayarda geliştiriliyor ve gerçek cihazda denenmedi.
+> **Geliştirme durumu:** Deneme sürümü gerçek bir DMT-99'da açılıyor, ölçüm alıyor ve tuşlarla çalışıyor. Ölçümlerin doğruluğu henüz ikinci bir multimetreyle karşılaştırılmadı. **Şebeke geriliminde güvenmeyin, "gerilim yok" göstermesine dayanarak bir iletkene dokunmayın.**
 
 Belgeler: [Yol haritası](docs/yol-haritasi.md)
 
@@ -35,22 +35,22 @@ DMT-99'un donanımı sağlam, arayüzü ise karmaşık. Open-DMT99 donanımı ko
 | Arayüz tasarımı | Tamam: ana ekran, grafik, ayarlar, canlı uç ve şarj ekranları. |
 | Çizim motoru | Bilgisayarda çalışıyor. Tam ekran RAM'e sığmadığı için 24 satırlık bantlarla çiziyor. |
 | Yazı tipleri | `walcf` ve `daecer`, kodla sıfırdan çizildi. |
-| Ekranlar, menü, ayarlar | Bilgisayarda çalışıyor, testleri var. |
-| Donanım desteği | Bacak haritası büyük ölçüde tamam. Sırada orijinal yazılıma dönüş denemesi var. |
-| Ölçüm | Paket çözücü gerçek kayıtlarla yapılan testleri geçiyor. Her mod cihazda ikinci bir multimetreyle karşılaştırılacak. |
+| Ekranlar, menü, ayarlar | Çalışıyor. Ayarlar ve son mod henüz kaydedilmiyor, cihaz kapanınca sıfırlanıyor. |
+| Donanım desteği | Ekran, tuşlar, ses, pil ve şarj algılama yazıldı. Yazılım cihazda çalışıyor. |
+| Ölçüm | Otomatik, gerilim, akım, direnç, diyot/süreklilik, kapasite, frekans, sıcaklık, NCV ve canlı uç modları eklendi. Doğruluk karşılaştırması sürüyor. |
 
-## Planlanan özellikler
+## Özellikler
 
 | Özellik | Açıklama |
 |---|---|
 | Ana ekran | Büyük değer; min, ortalama ve maks. Analog çubuk yok. |
 | Grafik | Son 60 saniye. |
 | Temalar | Lacivert, Kağıt, Turuncu ve Yeşil. |
-| Son mod | Otomatik mod dahil, en son kullandığınız modda açılır. |
-| Diyotta kısa devre | İki hızlı bip. |
+| Son mod (planlanıyor) | Otomatik mod dahil, en son kullandığınız modda açılır. |
+| Diyot / süreklilik | Tek mod; kısa devrede sürekli ses. |
 | Uzun süren ölçümler | Boş ekran yerine geçen süreyle birlikte "Ölçülüyor" yazar. |
 | Şarj | Ölçüm yerine uyarı ekranı gösterir. |
-| Açılış ekranı | İki hazır tasarım veya kendi `LOGO.jpg` dosyanız. |
+| Açılış ekranı | İki hazır tasarım. Kendi `LOGO.jpg` dosyanız planlanıyor. |
 
 <p align="center">
   <img src="docs/img/ekranlar-tr.png" width="800" alt="Farklı temalarda ana ekran, grafik, ayarlar, canlı uç ve şarj ekranları">
@@ -72,6 +72,7 @@ Bu ekranları, bilgisayarda çalışan gerçek arayüz kodu çiziyor. [Bütün e
 |---|---|
 | `ui/` | Donanımdan bağımsız C arayüzü |
 | `meter/` | Ölçüm çipinin paketlerini ölçüme çevirir |
+| `hw/` | Açılış kodu, sürücüler ve cihazın ana programı |
 | `host/` | Arayüzü bilgisayarda çalıştırır |
 | `tests/` | Bellek ve tanımsız davranış denetimiyle derlenen testler |
 | `tools/` | Yazı tipi, logo ve ekran görüntüsü üreticileri |
@@ -85,6 +86,7 @@ Bu ekranları, bilgisayarda çalışan gerçek arayüz kodu çiziyor. [Bütün e
 ```sh
 make test    # testleri çalıştırır
 make fonts   # yazı tipi ve logo verisini yeniden üretir
+make app     # cihaz dosyasını derler: build/app.bin (CROSS=riscv gcc öneki)
 ```
 
 ## Güvenlik

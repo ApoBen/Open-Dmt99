@@ -36,7 +36,7 @@ void pwm_init(void) {
     // TIM2 kanal 2: zil (başlatılmaz)
     wr(TIM2 + T_PSC, 99);
     wr(TIM2 + T_ATRLR, 383);
-    wr(TIM2 + T_CH2, 191);
+    wr(TIM2 + T_CH2, 345); // %10 doluluk: %50 kulak tırmalıyor
     wr(TIM2 + T_CHCTLR1, (rd(TIM2 + T_CHCTLR1) & ~0xFF00u) | 0x7800u);
     wr(TIM2 + T_CCER, rd(TIM2 + T_CCER) | 1u << 4);
     beep_set(false);

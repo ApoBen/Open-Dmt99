@@ -42,7 +42,9 @@ reset:
     sw  zero, 0(a1)
     addi a1, a1, 4
     j   3b
-4:  csrw 0x804, zero        # WCH donanım yığını kapalı: kesmeler standart giriş kodunu kullanır
+4:  li  t0, 0x1f            # WCH: boru hattı ve dallanma tahmini açık (orijinaldeki değer)
+    csrw 0xbc0, t0
+    csrw 0x804, zero        # WCH donanım yığını kapalı: kesmeler standart giriş kodunu kullanır
     la  t0, vectors
     ori t0, t0, 3           # tabloda mutlak adresler var
     csrw mtvec, t0

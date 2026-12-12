@@ -16,9 +16,10 @@ void gfx_rect(band_t *b, int x, int y, int w, int h, uint16_t c) {
     if (x + w > LCD_W) w = LCD_W - x;
     int top = y < b->y0 ? b->y0 : y;
     int bot = y + h > b->y0 + b->h ? b->y0 + b->h : y + h;
-    for (int yy = top; yy < bot; yy++)
-        for (int xx = x; xx < x + w; xx++)
-            put_px(b, xx, yy, c);
+    for (int yy = top; yy < bot; yy++) {
+        uint16_t *p = b->px + (yy - b->y0) * LCD_W + x;
+        for (int n = w; n > 0; n--) *p++ = c;
+    }
 }
 
 void gfx_line(band_t *b, int x0, int y0, int x1, int y1, uint16_t c) {

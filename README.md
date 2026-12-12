@@ -20,7 +20,7 @@
   <img src="docs/img/boot.png" width="640" alt="Boot screen: a half wolf, half deer logo in front of a waveform, with the word Türk in Old Turkic letters">
 </p>
 
-> **Development status:** No firmware has been released and nothing here can be flashed yet. The interface is being developed on a PC and has not run on a real device.
+> **Development status:** A test build boots on a real DMT-99, takes readings, and responds to the buttons. Its accuracy has not been compared with a second multimeter yet. **Do not trust it on mains voltage, and never touch a conductor because it shows no voltage.**
 
 Docs: [Roadmap (Turkish)](docs/yol-haritasi.md)
 
@@ -35,22 +35,22 @@ The DMT-99 has solid hardware behind a cluttered interface. Open-DMT99 aims to k
 | Interface design | Done: main, graph, settings, live wire, and charging screens. |
 | Drawing engine | Works on PC. Draws in 24-line bands, because a full frame does not fit in the RAM. |
 | Fonts | `walcf` and `daecer`, drawn from scratch in code. |
-| Screens, menu, settings | Work on PC, covered by tests. |
-| Hardware support | Pin map mostly done. Next: a tested return to the original firmware. |
-| Measurement | The packet decoder passes tests with real captures. Every mode will be checked on the device against a second multimeter. |
+| Screens, menu, settings | Working. Settings and the last mode are not saved yet and reset at power-off. |
+| Hardware support | Display, buttons, sound, battery, and charger detection are written. The firmware runs on the device. |
+| Measurement | Auto, voltage, current, resistance, diode/continuity, capacitance, frequency, temperature, NCV, and live wire modes are in. Accuracy checks are in progress. |
 
-## Planned features
+## Features
 
 | Feature | Description |
 |---|---|
 | Main screen | Large value with min, average, and max. No analog bars. |
 | Graph | The last 60 seconds. |
 | Themes | Navy, Paper, Orange, and Green. |
-| Last mode | Starts in the mode you used last, including auto. |
-| Diode short | Two quick beeps. |
+| Last mode (planned) | Starts in the mode you used last, including auto. |
+| Diode / continuity | One mode, with a steady tone on a short. |
 | Slow measurements | Shows "Measuring" with elapsed time instead of a blank screen. |
 | Charging | A warning screen replaces measurements. |
-| Boot screen | Two built-in designs, or your own `LOGO.jpg`. |
+| Boot screen | Two built-in designs. Your own `LOGO.jpg` is planned. |
 
 <p align="center">
   <img src="docs/img/ekranlar-en.png" width="800" alt="Main, graph, settings, live wire and charging screens in different themes">
@@ -72,6 +72,7 @@ These screens are drawn by the firmware UI code running on a PC. [All screenshot
 |---|---|
 | `ui/` | Hardware-independent interface in C |
 | `meter/` | Turns measurement chip packets into readings |
+| `hw/` | Startup code, drivers, and the device main program |
 | `host/` | Runs the interface on a PC |
 | `tests/` | Tests, built with address and undefined behavior sanitizers |
 | `tools/` | Font, logo, and screenshot generators |
@@ -85,6 +86,7 @@ Requires `gcc`, `make`, and Python 3 with Pillow and fontTools.
 ```sh
 make test    # run the tests
 make fonts   # regenerate font and logo data
+make app     # build the device image: build/app.bin (CROSS=riscv gcc prefix)
 ```
 
 ## Safety
