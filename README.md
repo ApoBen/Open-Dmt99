@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.2.3%20alpha%20of%20the%20alpha-orange?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.2.4%20alpha%20of%20the%20alpha-orange?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square">
   <img alt="Device" src="https://img.shields.io/badge/device-FNIRSI%20DMT--99-1f6feb?style=flat-square">
   <img alt="MCU" src="https://img.shields.io/badge/MCU-RISC--V-283272?style=flat-square&logo=riscv&logoColor=white">
@@ -21,7 +21,7 @@
   <br><sub>The device firmware booting in an emulator. The logo is held longer here so it can be read.</sub>
 </p>
 
-> **Version 0.2.3 "Alpha of the Alpha":** A test build boots on a real DMT-99, takes readings, and responds to the buttons. Its accuracy has not been compared with a second multimeter yet. **Do not trust it on mains voltage, and never touch a conductor because it shows no voltage.**
+> **Version 0.2.4 "Alpha of the Alpha":** A test build boots on a real DMT-99, takes readings, and responds to the buttons. Its accuracy has not been compared with a second multimeter yet. **Do not trust it on mains voltage, and never touch a conductor because it shows no voltage.**
 
 Docs: [Roadmap (Turkish)](docs/yol-haritasi.md)
 
