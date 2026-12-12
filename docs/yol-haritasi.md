@@ -40,7 +40,17 @@ Lisans GPLv3. FNIRSI'nin kodu, görselleri ve bin dosyaları depoya girmez.
 | Gelen paket | LCD segment kodlarına benziyor | Tahmin |
 | Debug | PA2, 115200 baud, yalnızca gönderim | Koddan |
 | Ayarlar | Dahili flash, 0x08040000 civarı | Koddan |
-| Buzzer, şarj algılama, güç tutma | Bilinmiyor | Aşama 1 |
+| Güç tutma | PC1 çıkış: açılışta 1 yapılır; kapanırken 0 yapılıp beklenir | Koddan, güçlü |
+| Bip sesi | PA1, TIM2 kanal 2, PWM: frekans ayarlanabilir | Koddan, güçlü |
+| Pil gerilimi | PC0, ADC kanal 10, yarıya bölünmüş, 3,3 V referans | Koddan, güçlü |
+| Ekran parlaklığı | PC6, TIM8 kanal 1, PWM | Koddan; görevi tahmin |
+| Tuşlar | PC8, PC9, PC10, PC11, PC12; iç pull-up, basınca 0. PC8 uzun basış (0,6 s) ayrı işlenir | Koddan; hangi tuşun hangisi olduğu bilinmiyor |
+| PC2 | Pull-up'lı giriş, EXTI2 kesmesi | Görevi bilinmiyor |
+| Şarj/USB algılama | PA8 giriş; pil boş ve PA8 = 0 iken uyarı işlevi çağrılıyor. 1 = USB takılı olabilir | Tahmin; cihazda doğrulanacak |
+| Ekran sıfırlama | PC3 | Koddan; görevi tahmin |
+| Harici flash (USB disk) | SPI1, seçme bacağı PA4 | Koddan; görevi tahmin |
+
+Bacak tablosu `tools/pinmap.py` ile çıkarıldı; V2.2 ve V2.4 aynı bacakları kullanıyor.
 
 ## Aşamalar
 ### 0. Arayüz seçimi
@@ -48,7 +58,8 @@ Bitti sayılır: yerleşim ve temalar seçildi.
 
 ### 1. Donanım haritası ve yedek
 - Cihazın USB diskindeki dosyaları yedekle, orijinal V2.4'ü yeniden yükleyerek geri dönüşü dene.
-- Çip yazılarını fotoğraftan oku. Ekran, tuş, buzzer, güç tutma, pil ve şarj pinlerini çıkar.
+- Cihaz açılmayacak: bacaklar orijinal yazılımdan çıkarılır, kalan belirsizlikler cihazda çalışan küçük bir sınama ekranıyla çözülür.
+- Cihaz açılmadığı için programlayıcıyla kurtarma yok. Geri dönüş (orijinal V2.4'ü USB'den yükleme) denenmeden kendi yazılımımız yüklenmez.
 - Güncelleme modunun dosyayı nasıl kabul ettiğini (ad, boyut, kontrol) anla.
 
 Bitti sayılır: pin tablosu tamam ve geri dönüş orijinal dosyayla denendi.
