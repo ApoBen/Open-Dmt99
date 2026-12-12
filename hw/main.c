@@ -32,6 +32,7 @@ static void request(uint8_t next) {
     hold = have_last = u.have = false;
     u.r.mode = packet_mode(id); // başlık çipin yanıtını beklemesin
     u.r.automode = id == ID_AUTO;
+    u.n = u.nhist = 0; // eski modun istatistiği yeni modda görünmesin
     uart_command(id);
 }
 static uint8_t next_of(const uint8_t *ids, int n) {
