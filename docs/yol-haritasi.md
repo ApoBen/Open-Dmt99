@@ -33,11 +33,12 @@ Lisans GPLv3. FNIRSI'nin kodu, görselleri ve bin dosyaları depoya girmez.
 
 | Konu | Bilgi | Güven |
 |---|---|---|
-| İşlemci | RISC-V, muhtemelen WCH CH32V30x; yığın tepesi 0x20010000 (64 KB RAM) | Tahmin; çip yazısı okunacak |
+| İşlemci | WCH CH32V303RCT6, 8 MHz kristal, 144 MHz | POTAT-99 fotoğrafı |
+| RAM | Yazılımımız 32 KB ile sınırlı tutulur; fazlasının varlığı doğrulanmadı | Karar |
 | Uygulama adresi | 0x6400; ilk 25 KB güncelleme modu | Koddan |
 | Ekran | 320x240 yatay, ST7789 benzeri, 16 bit paralel (veri: GPIOB) | Koddan |
-| Ölçüm hattı | USART1 PA9/PA10, 9600 baud; 13 bayt gelen, 10 bayt giden (`AA 55 05 ...`) | Koddan |
-| Gelen paket | LCD segment kodlarına benziyor | Tahmin |
+| Ölçüm hattı | USART1 PA9/PA10, 9600 baud; 12 bayt gelen (arabellek 13), 10 bayt giden (`AA 55 05 ...`) | Koddan |
+| Gelen paket | `5A A5` ile başlar, rakamlar LCD segment kodu; tablo POTAT-99 belgelerinde | Koddan + POTAT-99 kayıtları |
 | Debug | PA2, 115200 baud, yalnızca gönderim | Koddan |
 | Ayarlar | Dahili flash, 0x08040000 civarı | Koddan |
 | Güç tutma | PC1 çıkış: açılışta 1 yapılır; kapanırken 0 yapılıp beklenir | Koddan, güçlü |
@@ -48,9 +49,18 @@ Lisans GPLv3. FNIRSI'nin kodu, görselleri ve bin dosyaları depoya girmez.
 | PC2 | Pull-up'lı giriş, EXTI2 kesmesi | Görevi bilinmiyor |
 | Şarj/USB algılama | PA8 giriş; pil boş ve PA8 = 0 iken uyarı işlevi çağrılıyor. 1 = USB takılı olabilir | Tahmin; cihazda doğrulanacak |
 | Ekran sıfırlama | PC3 | Koddan; görevi tahmin |
-| Harici flash (USB disk) | SPI1, seçme bacağı PA4 | Koddan; görevi tahmin |
+| Harici flash (USB disk) | Winbond W25Q64 (8 MB), SPI1, seçme bacağı PA4 | POTAT-99 fotoğrafı |
 
-Bacak tablosu `tools/pinmap.py` ile çıkarıldı; V2.2 ve V2.4 aynı bacakları kullanıyor.
+Bacak tablosu `tools/pinmap.py` ile çıkarıldı; V2.2 ve V2.4 aynı bacakları kullanıyor. Bağımsız bir çalışma olan [POTAT-99](https://github.com/smhgzll/dmt-99-multimeter-custom-firmware) da aynı bacakları buldu.
+
+### POTAT-99 çalışmasından
+- Aynı cihazda özel yazılım çalıştırılmış; cihaz fotoğrafları var. Yani USB'den yükleme yolu özel yazılımı kabul ediyor.
+- Yükleme için yalnızca Windows 10/11 destekleniyor; Windows 11 sanal makinede başarı bildirilmiş. Linux'tan kopyalama desteklenmiyor.
+- Güncelleme modundaki disk biçimlendirilmez, aynı anda tek BIN kopyalanır.
+- Açılış bölümünün yedeği orada da yok: 0x6400 altına yazmama kuralı aynen geçerli.
+- 25 gerçek ölçüm hattı kaydı var; paket çözücümüz bunlarla sınanabilir.
+- Lisansı MIT; alınan veri veya kod kaynak ve lisans notuyla kullanılır. `reconstructed/` FNIRSI yazılımından türetildiği için oradan kod alınmaz.
+- WCH SDK'sının lisansı GPL ile çakışabilir: yazmaç tanımlarını kendimiz yazarız.
 
 ## Aşamalar
 ### 0. Arayüz seçimi
