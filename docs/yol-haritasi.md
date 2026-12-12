@@ -55,7 +55,8 @@ Bacak tablosu `tools/pinmap.py` ile çıkarıldı; V2.2 ve V2.4 aynı bacakları
 
 ### POTAT-99 çalışmasından
 - Aynı cihazda özel yazılım çalıştırılmış; cihaz fotoğrafları var. Yani USB'den yükleme yolu özel yazılımı kabul ediyor.
-- Üretici ve POTAT-99 yükleme için Windows 10/11 istiyor. Linux'tan yükleme denenmemiş; biz Linux'tan yükleyeceğiz.
+- Üretici ve POTAT-99 yükleme için Windows 10/11 istiyor. Linux'tan kopyalanan dosya diskten birebir geri okundu; alette açılıp açılmadığı henüz doğrulanmadı.
+- Güncelleme modu: alet kapalıyken POWER + MENU (POTAT-99 belgesi).
 - Linux'ta sıra: diski salt okunur bağla ve tamamının yedeğini al; sonra tek BIN'i kopyala, `sync` bitsin, diski ayır, en son kabloyu çek. Disk hiçbir zaman biçimlendirilmez, bölümlerine dokunulmaz. İlk deneme orijinal V2.4 ile yapılır.
 - Açılış bölümünün yedeği orada da yok: 0x6400 altına yazmama kuralı aynen geçerli.
 - 25 gerçek ölçüm hattı kaydı var; `meter/packet.c` bunlarla sınanıyor (`tests/test_packet.c`).

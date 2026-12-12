@@ -50,6 +50,8 @@ reset:
     la  t0, vectors
     ori t0, t0, 3           # tabloda mutlak adresler var
     csrw mtvec, t0
+    li  t0, 0x1800          # kesmeden makine kipine dönülür
+    csrs mstatus, t0
     call main
 fault:                      # beklenmeyen kesme: bekçi zamanlayıcı yeniden başlatır
     j   fault
