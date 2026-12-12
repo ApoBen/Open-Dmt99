@@ -4,18 +4,20 @@
 #include "io.h"
 #define RCC 0x40021000u
 #define IWDG 0x40003000u
-#define TIM3 0x40000400u
+#define STK 0xE000F000u // SysTick: 64 bit, HCLK/8; kesme kullanılmaz
 #define PFIC_IENR 0xE000E100u
-static volatile uint32_t ms;
+static uint32_t per_ms = 1000;
 
-// start.S içindeki sarmalayıcılardan çağrılırlar
-void tim3_c(void);
-void usart1_c(void);
-void tim3_c(void) { wr(TIM3 + 0x10, 0); ms++; }
+void usart1_c(void); // start.S içindeki sarmalayıcıdan çağrılır
 void usart1_c(void) { uart_isr(); }
-uint32_t now_ms(void) { return ms; }
+uint32_t now_ms(void) {
+    uint32_t h, l;
+    do { h = rd(STK + 12); l = rd(STK + 8); } while (h != rd(STK + 12));
+    return (uint32_t)(((uint64_t)h << 32 | l) / per_ms);
+}
 void sys_feed(void) { wr(IWDG, 0xAAAA); }
-void delay_ms(uint32_t n) { for (uint32_t t = ms; ms - t <= n;) sys_feed(); }
+// Bekçiyi beslemez: sayaç durursa cihaz donmaz, yeniden başlar.
+void delay_ms(uint32_t n) { for (uint32_t t = now_ms(); now_ms() - t <= n;); }
 
 static bool wait(uint32_t addr, uint32_t mask, uint32_t want) {
     for (int i = 0; i < 200000; i++) if ((rd(addr) & mask) == want) return true;
@@ -44,13 +46,12 @@ void sys_init(void) {
     wr(IWDG, 0x5555); wr(IWDG + 4, 6); wr(IWDG + 8, 625); // 40 kHz / 256: yaklaşık 4 s
     wr(IWDG, 0xCCCC);
     sys_feed();
-    uint32_t khz = clock_init();
     for (uint32_t i = 0; i < 4; i++) wr(0xE000E180u + 4 * i, 0xFFFFFFFFu); // güncelleme bölümünden kalan kesmeleri kapat
-    for (uint32_t i = 0; i < 4; i++) wr(0xE000E280u + 4 * i, 0xFFFFFFFFu);
-    wr(RCC_APB1, rd(RCC_APB1) | 2);
-    wr(TIM3, 0); wr(TIM3 + T_PSC, khz / 1000 - 1); wr(TIM3 + T_ATRLR, 999);
-    wr(TIM3 + T_SWEVGR, 1); wr(TIM3 + 0x10, 0); wr(TIM3 + 0x0C, 1); wr(TIM3, 1);
-    wr(PFIC_IENR + 4, 1u << (45 - 32) | 1u << (53 - 32));
+    per_ms = clock_init() / 8;
+    wr(STK, 0); wr(STK + 4, 0); wr(STK + 8, 0); wr(STK + 12, 0);
+    wr(STK, 1);
+    for (uint32_t i = 0; i < 4; i++) wr(0xE000E280u + 4 * i, 0xFFFFFFFFu); // bekleyenleri sil
+    wr(PFIC_IENR + 4, 1u << (53 - 32));
     __asm__ volatile("csrsi mstatus, 8");
 }
 

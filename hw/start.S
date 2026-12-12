@@ -11,11 +11,7 @@ _start:
     ebreak
 vectors:
     .word _start
-    .rept 44                # 1..44
-    .word fault
-    .endr
-    .word tim3_irq          # 45
-    .rept 7                 # 46..52
+    .rept 52                # 1..52
     .word fault
     .endr
     .word usart1_irq        # 53
@@ -50,9 +46,15 @@ reset:
     la  t0, vectors
     ori t0, t0, 3           # tabloda mutlak adresler var
     csrw mtvec, t0
-    li  t0, 0x1800          # kesmeden makine kipine dönülür
+    # Güncelleme bölümü buraya bir kesmenin içinden atlar. mret ile çıkılmazsa
+    # o kesme etkin kalır ve başka hiçbir kesme gelmez.
+    li  t0, 0x80            # mret sonrasında kesmeler kapalı kalsın, sys_init açar
+    csrc mstatus, t0
+    li  t0, 0x1800
     csrs mstatus, t0
-    call main
+    la  t0, main
+    csrw mepc, t0
+    mret
 fault:                      # beklenmeyen kesme: bekçi zamanlayıcı yeniden başlatır
     j   fault
 
@@ -96,5 +98,4 @@ fault:                      # beklenmeyen kesme: bekçi zamanlayıcı yeniden ba
     addi sp, sp, 64
     mret
     .endm
-    irq tim3_irq, tim3_c
     irq usart1_irq, usart1_c
