@@ -9,7 +9,7 @@
 #include "sys.h"
 
 enum { K_AUTO = 1, K_V = 2, K_NCV = 4, K_HOLD = 8, K_A = 16, K_POWER = 32 }; // keys_raw bitleri
-enum { ID_AUTO = 0x14 };
+enum { ID_DIODE = 0x0E, ID_AUTO = 0x14 };
 static const uint8_t v_ids[] = {0x0C, 0x0D, 0x0B, 0x0E, 0x0A, 0x0F}; // V=, V~, ohm, diyot/süreklilik, kapasite, Hz
 static const uint8_t a_ids[] = {0x11, 0x10, 0x16, 0x15};             // mA=, A=, mA~, A~
 static const uint8_t n_ids[] = {0x09, 0x13, 0x12};                   // NCV, canlı uç, sıcaklık
@@ -57,6 +57,7 @@ static void poll(void) {
         q[q_in].n = n;
         if ((q_in + 1) % 8 != q_out) q_in = (q_in + 1) % 8;
     } else cont_on = cont_tick(&ct, t);
+    if (id == ID_DIODE) cont_on = false; // bu modda çip buzzer'ı kendisi sürüyor (cihazda duyuldu), ikinci ses binmesin
     static bool sounding; // ses süresi ekran çiziminden bağımsız
     bool s = u.set.buzzer && u.screen != SCR_CHARGE && (cont_on || (live && t / 100 % 2) || beep_on(&u.set, pattern, t - t_beep));
     if (s != sounding) beep_set(sounding = s);
