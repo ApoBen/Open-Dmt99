@@ -45,9 +45,9 @@ Lisans GPLv3. FNIRSI'nin kodu, görselleri ve bin dosyaları depoya girmez.
 | Bip sesi | PA1, TIM2 kanal 2, PWM: frekans ayarlanabilir | Koddan, güçlü |
 | Pil gerilimi | PC0, ADC kanal 10, yarıya bölünmüş, 3,3 V referans | Koddan, güçlü |
 | Ekran parlaklığı | PC6, TIM8 kanal 1, PWM | Koddan; görevi tahmin |
-| Tuşlar | PC8, PC9, PC10, PC11, PC12; iç pull-up, basınca 0. PC8 uzun basış (0,6 s) ayrı işlenir | Koddan; hangi tuşun hangisi olduğu bilinmiyor |
+| Tuşlar | PC8 AUTO/MENU, PC9 V/Ω/kapasite, PC10 NCV/LIVE, PC11 HOLD/REL, PC12 mA/A, PC2 POWER; iç pull-up, basınca 0 | Cihazda doğrulandı |
 | PC2 | Pull-up'lı giriş, EXTI2 kesmesi | Görevi bilinmiyor |
-| Şarj/USB algılama | PA8 giriş; pil boş ve PA8 = 0 iken uyarı işlevi çağrılıyor. 1 = USB takılı olabilir | Tahmin; cihazda doğrulanacak |
+| Şarj/USB algılama | PA8 giriş; 1 = kablo takılı | Cihazda doğrulandı |
 | Ekran sıfırlama | PC3 | Koddan; görevi tahmin |
 | Harici flash (USB disk) | Winbond W25Q64 (8 MB), SPI1, seçme bacağı PA4 | POTAT-99 fotoğrafı |
 

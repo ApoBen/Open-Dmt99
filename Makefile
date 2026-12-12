@@ -31,6 +31,12 @@ diag:
 	$(CROSS)objcopy -O binary build/diag.elf build/diag.bin
 	$(CROSS)size build/diag.elf
 
+app:
+	@mkdir -p build
+	$(CROSS)gcc $(HWFLAGS) -nostartfiles -T hw/link.ld -Wl,--gc-sections -o build/app.elf hw/start.S hw/main.c hw/sys.c hw/lcd.c hw/pwm.c hw/uart.c hw/keys.c hw/adc.c meter/packet.c meter/cont.c power/power.c third_party/potat99/dmt99_asic.c $(UI) -lc -lgcc
+	$(CROSS)objcopy -O binary build/app.elf build/app.bin
+	$(CROSS)size build/app.elf
+
 clean:
 	rm -rf build
-.PHONY: test fonts shots diag clean
+.PHONY: test fonts shots diag app clean
