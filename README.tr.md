@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img alt="Durum" src="https://img.shields.io/badge/durum-geli%C5%9Ftiriliyor-orange?style=flat-square">
+  <img alt="Sürüm" src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.2.3%20alfan%C4%B1n%20alfas%C4%B1-orange?style=flat-square">
   <img alt="Lisans" src="https://img.shields.io/badge/lisans-GPL--3.0--or--later-blue?style=flat-square">
   <img alt="Cihaz" src="https://img.shields.io/badge/cihaz-FNIRSI%20DMT--99-1f6feb?style=flat-square">
   <img alt="İşlemci" src="https://img.shields.io/badge/i%C5%9Flemci-RISC--V-283272?style=flat-square&logo=riscv&logoColor=white">
@@ -20,7 +20,7 @@
   <img src="docs/img/acilis.png" width="640" alt="Açılış ekranı: dalganın önünde yarı kurt yarı geyik logo ve Göktürk harfleriyle Türk yazısı">
 </p>
 
-> **Geliştirme durumu:** Deneme sürümü gerçek bir DMT-99'da açılıyor, ölçüm alıyor ve tuşlarla çalışıyor. Ölçümlerin doğruluğu henüz ikinci bir multimetreyle karşılaştırılmadı. **Şebeke geriliminde güvenmeyin, "gerilim yok" göstermesine dayanarak bir iletkene dokunmayın.**
+> **Sürüm 0.2.3 "Alfanın Alfası":** Deneme sürümü gerçek bir DMT-99'da açılıyor, ölçüm alıyor ve tuşlarla çalışıyor. Ölçümlerin doğruluğu henüz ikinci bir multimetreyle karşılaştırılmadı. **Şebeke geriliminde güvenmeyin, "gerilim yok" göstermesine dayanarak bir iletkene dokunmayın.**
 
 Belgeler: [Yol haritası](docs/yol-haritasi.md)
 
