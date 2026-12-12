@@ -106,3 +106,10 @@ Gizli tuş kombinasyonuyla açılır (tuşlar Aşama 1'den sonra seçilir); oyun
 - 0x6400 altına asla yazılmaz; flash'ı topluca silen veya okuma korumasını kaldıran işlem yapılmaz.
 - Şarj ekranı probları elektriksel olarak ayırmaz; ekranda ve README'de yazılır.
 - Yüksek gerilim uyarısı ve OL her temada görünür kalır.
+
+## Güç tasarrufu (cihaz aşamasında, ölçerek)
+- Ekran yalnızca içerik değişince çizilir; sabit kare hızı yok.
+- İş yokken işlemci uyur (WFI), kesmeyle uyanır.
+- Bir süre tuşa basılmaz ve değer değişmezse parlaklık kısılır. Canlı uç, gerilim ve kısa devre uyarısında kısılmaz.
+- Saat 144 MHz'ten düşürülür (ör. 72 MHz). Seri hat, PWM ve zamanlayıcı bölücüleri yeniden hesaplanır. Hız aşırtma yok.
+- Kazanç, USB'ye bağlı değilken pil ömrüyle veya akım ölçülerek karşılaştırılır.
