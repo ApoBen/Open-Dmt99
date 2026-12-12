@@ -3,7 +3,7 @@
 #include "../ui/ui.h"
 #include <stdio.h>
 
-static void save(const ui_t *u, const char *lang, const char *name, uint32_t now) {
+static void save(void (*draw)(const ui_t *, band_t *, uint32_t), const ui_t *u, const char *lang, const char *name, uint32_t now) {
     char path[96];
     snprintf(path, sizeof path, "build/shots/%s-%s.ppm", lang, name);
     FILE *f = fopen(path, "wb");
@@ -12,7 +12,7 @@ static void save(const ui_t *u, const char *lang, const char *name, uint32_t now
     static uint16_t px[LCD_W * BAND_H];
     for (int y = 0; y < LCD_H; y += BAND_H) {
         band_t b = {px, y, BAND_H};
-        ui_draw(u, &b, now);
+        draw(u, &b, now);
         for (int i = 0; i < LCD_W * BAND_H; i++) {
             int r = px[i] >> 11, g = px[i] >> 5 & 63, bl = px[i] & 31;
             fputc(r << 3 | r >> 2, f); fputc(g << 2 | g >> 4, f); fputc(bl << 3 | bl >> 2, f);
@@ -35,7 +35,11 @@ int main(void) {
                     ui_feed(&u, &r, now += 1000);
                 }
                 char n[48];
-#define SHOT(id) snprintf(n, sizeof n, "%s-%s-%s", themes[t], fonts[f], id), save(&u, langs[l], n, now)
+#define SHOT(id) snprintf(n, sizeof n, "%s-%s-%s", themes[t], fonts[f], id), save(ui_draw, &u, langs[l], n, now)
+                for (int k = 0; k < 2; k++) { // açılış ekranları
+                    u.set.splash = (uint8_t)k; snprintf(n, sizeof n, "%s-%s-0-acilis%d", themes[t], fonts[f], k + 1); save(ui_splash, &u, langs[l], n, 600);
+                }
+                u.set.splash = SPLASH_GOKTURK;
                 SHOT("1-ana"); u.screen = SCR_GRAPH; SHOT("2-grafik"); u.screen = SCR_MENU; u.sel = MI_THEME; SHOT("3-ayar");
                 u.screen = SCR_MAIN;
                 reading_t d = {RD_OK, 2, 3, MD_DIODE, UN_V, false, false, false}; ui_feed(&u, &d, now); SHOT("4-kisa");

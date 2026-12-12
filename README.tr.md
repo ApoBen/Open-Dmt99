@@ -35,9 +35,9 @@ DMT-99'un donanımı sağlam, arayüzü ise karmaşık. Open-DMT99 donanımı ko
 | Arayüz tasarımı | Tamam: ana ekran, grafik, ayarlar, canlı uç ve şarj ekranları. |
 | Çizim motoru | Bilgisayarda çalışıyor. Tam ekran RAM'e sığmadığı için 24 satırlık bantlarla çiziyor. |
 | Yazı tipleri | `walcf` ve `daecer`, kodla sıfırdan çizildi. |
-| Ekranlar, menü, ayarlar | Bilgisayarda geliştiriliyor. |
-| Donanım desteği | Başlamadı. Önce pin haritası ve orijinal yazılıma dönüş denemesi yapılacak. |
-| Ölçüm | Başlamadı. Her mod ikinci bir multimetreyle karşılaştırılacak. |
+| Ekranlar, menü, ayarlar | Bilgisayarda çalışıyor, testleri var. |
+| Donanım desteği | Bacak haritası büyük ölçüde tamam. Sırada orijinal yazılıma dönüş denemesi var. |
+| Ölçüm | Paket çözücü gerçek kayıtlarla yapılan testleri geçiyor. Her mod cihazda ikinci bir multimetreyle karşılaştırılacak. |
 
 ## Planlanan özellikler
 
@@ -53,10 +53,10 @@ DMT-99'un donanımı sağlam, arayüzü ise karmaşık. Open-DMT99 donanımı ko
 | Açılış ekranı | İki hazır tasarım veya kendi `LOGO.jpg` dosyanız. |
 
 <p align="center">
-  <img src="mockups/2-temalar.png" width="640" alt="Dört temada ana ekran">
+  <img src="docs/img/ekranlar-tr.png" width="800" alt="Farklı temalarda ana ekran, grafik, ayarlar, canlı uç ve şarj ekranları">
 </p>
 
-Görseller tasarım taslağıdır.
+Bu ekranları, bilgisayarda çalışan gerçek arayüz kodu çiziyor. [Bütün ekran görüntüleri](screenshots/).
 
 ## Yazı tipleri
 

@@ -35,9 +35,9 @@ The DMT-99 has solid hardware behind a cluttered interface. Open-DMT99 aims to k
 | Interface design | Done: main, graph, settings, live wire, and charging screens. |
 | Drawing engine | Works on PC. Draws in 24-line bands, because a full frame does not fit in the RAM. |
 | Fonts | `walcf` and `daecer`, drawn from scratch in code. |
-| Screens, menu, settings | In progress, on PC. |
-| Hardware support | Not started. Pin map and a tested return to the original firmware come first. |
-| Measurement | Not started. Every mode will be checked against a second multimeter. |
+| Screens, menu, settings | Work on PC, covered by tests. |
+| Hardware support | Pin map mostly done. Next: a tested return to the original firmware. |
+| Measurement | The packet decoder passes tests with real captures. Every mode will be checked on the device against a second multimeter. |
 
 ## Planned features
 
@@ -53,10 +53,10 @@ The DMT-99 has solid hardware behind a cluttered interface. Open-DMT99 aims to k
 | Boot screen | Two built-in designs, or your own `LOGO.jpg`. |
 
 <p align="center">
-  <img src="mockups/2-themes.png" width="640" alt="Main screen in the four themes">
+  <img src="docs/img/ekranlar-en.png" width="800" alt="Main, graph, settings, live wire and charging screens in different themes">
 </p>
 
-Images are design drafts.
+These screens are drawn by the firmware UI code running on a PC. [All screenshots](screenshots/).
 
 ## Fonts
 

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "draw.h"
+#include <string.h>
+
+// Sayıyı yazar (en çok 3 hane), bitiş işaretçisini verir
+static char *num(char *o, int v) {
+    if (v > 99) *o++ = (char)('0' + v / 100 % 10);
+    if (v > 9) *o++ = (char)('0' + v / 10 % 10);
+    *o++ = (char)('0' + v % 10);
+    return o;
+}
+
+// Yüzde metni: TR "%70", diğer "70%"
+static const char *pct(char *o, int v, int lang) {
+    char *e = o;
+    if (lang == LANG_TR) *e++ = '%';
+    e = num(e, v);
+    if (lang != LANG_TR) *e++ = '%';
+    *e = 0;
+    return o;
+}
+
+// i. satırın değer metni
+static const char *val(const dc_t *d, int i, char *buf) {
+    const settings_t *s = &d->u->set;
+    switch (i) {
+    case MI_LANG: return S(STR_LANG_NAME);
+    case MI_THEME: return S(STR_THEME_NAVY + s->theme);
+    case MI_FONT: return S(STR_FONT_WALCF + s->font);
+    case MI_BRIGHT: return pct(buf, s->brightness, s->lang);
+    case MI_OFF:
+        if (!s->off_min) return S(STR_OFF);
+        *num(buf, s->off_min) = ' ';
+        strcpy(buf + (s->off_min > 9 ? 3 : 2), S(STR_MINUTES));
+        return buf;
+    case MI_START: return S(s->start_last ? STR_START_LAST : STR_START_AUTO);
+    case MI_SPLASH: return S(STR_SPLASH_GOKTURK + s->splash);
+    default: return S(s->buzzer ? STR_ON : STR_OFF);
+    }
+}
+
+void scr_menu(const dc_t *d) {
+    const theme_t *T = d->t;
+    static const int lab[MI_N] = {STR_LANGUAGE, STR_THEME, STR_FONT, STR_BRIGHTNESS, STR_AUTO_OFF, STR_START_MODE, STR_SPLASH, STR_BUZZER};
+    char buf[24];
+    gfx_text(d->b, &d->f->l, 14, 28, S(STR_SETTINGS), T->fg, T->bg);
+    for (int i = 0; i < MI_N; i++) {
+        int top = 40 + i * 25;
+        bool sel = i == d->u->sel;
+        uint16_t bg = sel ? T->pan : T->bg;
+        if (sel) {
+            gfx_rect(d->b, 0, top, 320, 25, T->pan);
+            gfx_rect(d->b, 0, top, 3, 25, T->acc);
+        }
+        gfx_text(d->b, &d->f->m, 14, top + 18, S(lab[i]), T->fg, bg);
+        dr_right(d, &d->f->m, 306, top + 18, val(d, i, buf), sel ? T->acc : T->dim, bg);
+    }
+}
+
+void scr_charge(const dc_t *d) {
+    const theme_t *T = d->t;
+    int p = d->u->battery > 100 ? 100 : d->u->battery;
+    char buf[8];
+    dr_mid(d, &d->f->l, 160, 58, S(STR_CHARGING), T->fg, T->bg);
+    dr_mid(d, &d->f->xl, 160, 124, pct(buf, p, d->u->set.lang), T->fg, T->bg);
+    dr_mid(d, &d->f->l, 160, 190, S(STR_NO_MEASURE), T->warn, T->bg);
+    dr_mid(d, &d->f->m, 160, 216, S(STR_UNPLUG), T->dim, T->bg);
+    gfx_rect(d->b, 60, 144, 200, 6, T->pan);
+    gfx_rect(d->b, 60, 144, 2 * p, 6, T->acc);
+}

@@ -48,4 +48,6 @@ void ui_fmt4(int32_t v4, int decimals, char out[12]);               // en yakın
 const char *ui_unit(int unit);
 // ui_draw.c
 void ui_draw(const ui_t *u, band_t *b, uint32_t now_ms);
+// ui_splash.c: ms açılıştan beri geçen süre; 600 ms sonra tamamdır
+void ui_splash(const ui_t *u, band_t *b, uint32_t ms);
 #endif
