@@ -71,6 +71,7 @@ Görseller tasarım taslağıdır.
 | Yol | Görevi |
 |---|---|
 | `ui/` | Donanımdan bağımsız C arayüzü |
+| `meter/` | Ölçüm çipinin paketlerini ölçüme çevirir |
 | `host/` | Arayüzü bilgisayarda çalıştırır |
 | `tests/` | Bellek ve tanımsız davranış denetimiyle derlenen testler |
 | `tools/` | Yazı tipi, logo ve ekran görüntüsü üreticileri |
@@ -94,6 +95,6 @@ make fonts   # yazı tipi ve logo verisini yeniden üretir
 
 ## Lisans
 
-Open-DMT99, [GPL-3.0-or-later](LICENSE) ile lisanslanmıştır.
+Open-DMT99, [GPL-3.0-or-later](LICENSE) ile lisanslanmıştır. Ölçüm paketi çözücüsü ve kaydedilmiş paketler [POTAT-99](https://github.com/smhgzll/dmt-99-multimeter-custom-firmware) projesinden, [MIT lisansıyla](third_party/potat99/LICENSE) alınmıştır.
 
 Bu proje FNIRSI ile bağlantılı değildir ve FNIRSI tarafından onaylanmamıştır. FNIRSI ve DMT-99 adları yalnızca uyumlu cihazı belirtir. Depoda FNIRSI'ye ait kod, görsel veya yazılım dosyası yoktur.

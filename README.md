@@ -71,6 +71,7 @@ Images are design drafts.
 | Path | Purpose |
 |---|---|
 | `ui/` | Hardware-independent interface in C |
+| `meter/` | Turns measurement chip packets into readings |
 | `host/` | Runs the interface on a PC |
 | `tests/` | Tests, built with address and undefined behavior sanitizers |
 | `tools/` | Font, logo, and screenshot generators |
@@ -94,6 +95,6 @@ make fonts   # regenerate font and logo data
 
 ## License
 
-Open-DMT99 is licensed under [GPL-3.0-or-later](LICENSE).
+Open-DMT99 is licensed under [GPL-3.0-or-later](LICENSE). The measurement packet parser and the captured packets come from [POTAT-99](https://github.com/smhgzll/dmt-99-multimeter-custom-firmware) under the [MIT license](third_party/potat99/LICENSE).
 
 This project is not affiliated with or endorsed by FNIRSI. The names FNIRSI and DMT-99 only identify the compatible device. The repository contains no FNIRSI code, images, or firmware files.

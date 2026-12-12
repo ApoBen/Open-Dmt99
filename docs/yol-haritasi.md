@@ -55,10 +55,10 @@ Bacak tablosu `tools/pinmap.py` ile çıkarıldı; V2.2 ve V2.4 aynı bacakları
 
 ### POTAT-99 çalışmasından
 - Aynı cihazda özel yazılım çalıştırılmış; cihaz fotoğrafları var. Yani USB'den yükleme yolu özel yazılımı kabul ediyor.
-- Yükleme için yalnızca Windows 10/11 destekleniyor; Windows 11 sanal makinede başarı bildirilmiş. Linux'tan kopyalama desteklenmiyor.
-- Güncelleme modundaki disk biçimlendirilmez, aynı anda tek BIN kopyalanır.
+- Üretici ve POTAT-99 yükleme için Windows 10/11 istiyor. Linux'tan yükleme denenmemiş; biz Linux'tan yükleyeceğiz.
+- Linux'ta sıra: diski salt okunur bağla ve tamamının yedeğini al; sonra tek BIN'i kopyala, `sync` bitsin, diski ayır, en son kabloyu çek. Disk hiçbir zaman biçimlendirilmez, bölümlerine dokunulmaz. İlk deneme orijinal V2.4 ile yapılır.
 - Açılış bölümünün yedeği orada da yok: 0x6400 altına yazmama kuralı aynen geçerli.
-- 25 gerçek ölçüm hattı kaydı var; paket çözücümüz bunlarla sınanabilir.
+- 25 gerçek ölçüm hattı kaydı var; `meter/packet.c` bunlarla sınanıyor (`tests/test_packet.c`).
 - Lisansı MIT; alınan veri veya kod kaynak ve lisans notuyla kullanılır. `reconstructed/` FNIRSI yazılımından türetildiği için oradan kod alınmaz.
 - WCH SDK'sının lisansı GPL ile çakışabilir: yazmaç tanımlarını kendimiz yazarız.
 
