@@ -125,7 +125,7 @@ def diode_short(s):
 
 def menu(s):
     s.text((14, 28), "Ayarlar", 18, weight="Bold")
-    rows = (("Dil", "Türkçe"), ("Tema", "Lacivert"), ("Parlaklık", "%70"), ("Otomatik kapanma", "15 dk"), ("Açılış modu", "Son kullanılan"), ("Buzzer", "Açık"))
+    rows = (("Dil", "Türkçe"), ("Tema", "Lacivert"), ("Parlaklık", "%70"), ("Otomatik kapanma", "15 dk"), ("Açılış modu", "Son kullanılan"), ("Bip sesi", "Açık"))
     for i, (k, v) in enumerate(rows):
         y = 41 + i * 33
         if i == 1:

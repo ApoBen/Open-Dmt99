@@ -1,9 +1,9 @@
-# DMT-99 açık firmware: tasarım ve yol haritası (taslak)
+# DMT-99 açık kaynaklı yazılım: tasarım ve yol haritası (taslak)
 
 Durum: onaylandı (12 Aralık 2026). Ana ekran A (Sade), grafik ekranı C (Laboratuvar).
 
 ## Amaç
-FNIRSI DMT-99'un donanımını koruyup arayüzünü sıfırdan, sade ve profesyonel bir firmware ile değiştirmek.
+FNIRSI DMT-99'un donanımını koruyup arayüzünü sıfırdan, sade ve profesyonel bir yazılımla değiştirmek.
 Lisans GPLv3. FNIRSI'nin kodu, görselleri ve bin dosyaları depoya girmez.
 
 ## İlk sürümde olacaklar
@@ -13,7 +13,7 @@ Lisans GPLv3. FNIRSI'nin kodu, görselleri ve bin dosyaları depoya girmez.
 - Açılışta son kullanılan ölçüm modu
 - Diyot modunda kısa devre için iki hızlı bip
 - Şarjda ölçüm yerine uyarı ekranı
-- Ayarlarda buzzer aç/kapat
+- Ayarlarda bip sesini aç/kapat
 - Açılış ekranı: varsayılanı yarı kurt yarı geyik logo, arkasında dalga, altında Göktürk harfleriyle "Türk" (𐱅𐰇𐰼𐰜); `tools/logo.py` ile çizilir, en çok 1 sn sürer, tuşla geçilir. Ayarlardan Göktürk / Dalga / Özel seçilir. Özel: güncelleme modundaki USB diske sürüklenen `LOGO.jpg` (320x240); dosya yoksa veya bozuksa Göktürk gösterilir (Aşama 5)
 - Canlı uç (Live) ekranı: yalnızca V girişinin kullanıldığını gösteren şekil, ortada kablo; algılamazsa "gerilim yok" demez
 - Ayarlardan seçilen iki yazı tipi: walcf (yumuşak) ve daecer (Orhun yazısı esinli); ikisi de `tools/fonts.py` ile sıfırdan çizildi

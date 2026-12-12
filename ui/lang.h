@@ -24,7 +24,7 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(MEASURING, "Ölçülüyor", "Measuring") \
     X(LIVE_ON, "CANLI", "LIVE") \
     X(LIVE_OFF, "Algılanmadı", "Not detected") \
-    X(OPEN_FW, "Açık kaynak firmware", "Open source firmware") \
+    X(OPEN_FW, "Açık kaynaklı yazılım", "Open source firmware") \
     X(HOLD, "Tutuluyor", "Hold") \
     X(MIN, "Min", "Min") \
     X(AVG, "Ort", "Avg") \
@@ -55,7 +55,7 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(SPLASH_GOKTURK, "Göktürk", "Göktürk") \
     X(SPLASH_WAVE, "Dalga", "Wave") \
     X(SPLASH_CUSTOM, "Özel (LOGO.jpg)", "Custom (LOGO.jpg)") \
-    X(BUZZER, "Buzzer", "Buzzer") \
+    X(BUZZER, "Bip sesi", "Buzzer") \
     X(ON, "Açık", "On") \
     X(OFF, "Kapalı", "Off")
 #define X(id, t, e) STR_##id,
