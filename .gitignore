@@ -1,0 +1,7 @@
+*.BIN
+*.bin
+*.zip
+yedek/
+build/
+.orch/
+__pycache__/

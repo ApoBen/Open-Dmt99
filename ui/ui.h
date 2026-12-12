@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#ifndef UI_H
+#define UI_H
+#include "gfx.h"
+#include "settings.h"
+// STR_MODE_AUTO + MD_* ile aynı sıra
+enum { MD_AUTO, MD_VDC, MD_VAC, MD_ADC, MD_AAC, MD_RES, MD_CONT, MD_DIODE, MD_CAP, MD_FREQ, MD_DUTY, MD_TEMP, MD_NCV, MD_LIVE, MD_N };
+enum { UN_NONE, UN_V, UN_MV, UN_A, UN_MA, UN_UA, UN_OHM, UN_KOHM, UN_MOHM, UN_NF, UN_UF, UN_MF, UN_HZ, UN_KHZ, UN_MHZ, UN_PCT, UN_C, UN_F, UN_N };
+// RD_BUSY: çip çalışıyor ve mod belli, ama henüz sayı yok (ör. büyük kondansatör)
+typedef enum { RD_NONE, RD_OK, RD_OL, RD_BUSY } rd_state_t;
+typedef struct {
+    rd_state_t st;
+    int32_t value;             // 12.35 -> value 1235, decimals 2
+    uint8_t decimals;          // 0..4
+    uint8_t mode, unit;        // MD_*, UN_*
+    bool autorange, hold;
+    bool automode;             // cihaz modu kendi seçiyor; mode algılanan moddur
+} reading_t;
+enum { SCR_MAIN, SCR_GRAPH, SCR_MENU, SCR_CHARGE };
+enum { KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK };
+enum { MI_LANG, MI_THEME, MI_FONT, MI_BRIGHT, MI_OFF, MI_START, MI_SPLASH, MI_BUZZER, MI_N };
+#define UI_HIST 60
+#define UI_STALE_MS 2000
+// v4: kademeden bağımsız değer = value * 10^(4 - decimals)
+typedef struct {
+    settings_t set;
+    uint8_t screen, sel, battery; // battery: yüzde
+    bool have;                    // en az bir ölçüm geldi
+    reading_t r;
+    uint32_t t_rd, t_hist, t_busy; // t_busy: kesintisiz RD_BUSY başlangıcı
+    uint32_t n;                   // istatistikteki RD_OK sayısı
+    int32_t min4, max4;
+    int64_t sum4;
+    int32_t hist[UI_HIST];        // v4, en eskisi [0]
+    uint8_t nhist;
+} ui_t;
+
+// MD_LIVE: RD_OK ve value > 0 ise canlı uç algılandı.
+// ui_state.c
+void ui_init(ui_t *u, const settings_t *s);
+void ui_feed(ui_t *u, const reading_t *r, uint32_t now_ms);
+void ui_charging(ui_t *u, bool on);
+bool ui_key(ui_t *u, int key);    // true: ayar değişti, kaydedilmeli
+int ui_busy(const ui_t *u, uint32_t now_ms);  // kaç saniyedir ölçüyor; ölçmüyorsa veya veri bayatsa -1
+bool ui_short(const ui_t *u, uint32_t now_ms);
+void ui_value(const ui_t *u, uint32_t now_ms, char out[12]);        // "12.35", "OL", "----"
+void ui_fmt4(int32_t v4, int decimals, char out[12]);               // en yakına yuvarlar
+const char *ui_unit(int unit);
+// ui_draw.c
+void ui_draw(const ui_t *u, band_t *b, uint32_t now_ms);
+#endif

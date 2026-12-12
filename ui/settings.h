@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#ifndef SETTINGS_H
+#define SETTINGS_H
+#include <stdbool.h>
+#include <stdint.h>
+#define SETTINGS_SIZE 16
+enum { SPLASH_GOKTURK, SPLASH_WAVE, SPLASH_CUSTOM, SPLASH_N }; // CUSTOM: diskteki LOGO.jpg, yoksa GOKTURK
+typedef struct {
+    uint8_t lang, theme, font; // LANG_*, THEME_*, FONT_*
+    uint8_t brightness;        // 10..100, onar onar
+    uint8_t off_min;           // 0 (kapalı), 5, 15, 30
+    uint8_t start_last;        // 1: açılışta last_mode, 0: otomatik
+    uint8_t buzzer;            // 0/1
+    uint8_t last_mode;         // MD_*
+    uint8_t splash;            // SPLASH_*
+} settings_t;
+void settings_default(settings_t *s); // 0,0,0, 70, 15, 1, 1, 0, 0
+void settings_pack(const settings_t *s, uint8_t out[SETTINGS_SIZE]);
+// Sürüm, CRC veya herhangi bir alan geçersizse s varsayılana döner ve false verir.
+bool settings_unpack(settings_t *s, const uint8_t in[SETTINGS_SIZE]);
+#endif

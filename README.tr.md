@@ -1,0 +1,99 @@
+[English](README.md) | [Türkçe](README.tr.md)
+
+<h1 align="center">Open-DMT99</h1>
+
+<p align="center">
+  FNIRSI DMT-99 multimetre için sıfırdan yazılan açık kaynaklı firmware.<br>
+  Sade arayüz · Türkçe ve İngilizce · dört tema · iki özgün yazı tipi
+</p>
+
+<p align="center">
+  <img alt="Status" src="https://img.shields.io/badge/durum-geli%C5%9Ftiriliyor-orange?style=flat-square">
+  <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square">
+  <img alt="Device" src="https://img.shields.io/badge/device-FNIRSI%20DMT--99-1f6feb?style=flat-square">
+  <img alt="MCU" src="https://img.shields.io/badge/MCU-RISC--V-283272?style=flat-square&logo=riscv&logoColor=white">
+  <img alt="Language" src="https://img.shields.io/badge/aray%C3%BCz-T%C3%BCrk%C3%A7e%20%2B%20%C4%B0ngilizce-58c8f8?style=flat-square">
+  <img alt="Built with" src="https://img.shields.io/badge/built%20with-C11-00599C?style=flat-square&logo=c&logoColor=white">
+</p>
+
+<p align="center">
+  <img src="docs/img/acilis.png" width="640" alt="Açılış ekranı: dalganın önünde yarı kurt yarı geyik logo ve Göktürk harfleriyle Türk yazısı">
+</p>
+
+> **Geliştirme durumu:** Yayınlanmış bir firmware yok, buradaki hiçbir şey henüz cihaza yüklenemez. Arayüz bilgisayarda geliştiriliyor ve gerçek cihazda denenmedi.
+
+Belgeler: [Yol haritası](docs/yol-haritasi.md)
+
+---
+
+## Open-DMT99 nedir?
+
+DMT-99'un donanımı sağlam, arayüzü ise karmaşık. Open-DMT99 donanımı koruyup firmware'i sakin, okunaklı ve profesyonel bir yazılımla değiştirmeyi amaçlıyor.
+
+| Bileşen | Şu anki durum |
+|---|---|
+| Arayüz tasarımı | Tamam: ana ekran, grafik, ayarlar, canlı uç ve şarj ekranları. |
+| Çizim motoru | Bilgisayarda çalışıyor. Tam ekran RAM'e sığmadığı için 24 satırlık bantlarla çiziyor. |
+| Yazı tipleri | `walcf` ve `daecer`, kodla sıfırdan çizildi. |
+| Ekranlar, menü, ayarlar | Bilgisayarda geliştiriliyor. |
+| Donanım desteği | Başlamadı. Önce pin haritası ve orijinal firmware'e dönüş denemesi yapılacak. |
+| Ölçüm | Başlamadı. Her mod ikinci bir multimetreyle karşılaştırılacak. |
+
+## Planlanan özellikler
+
+| Özellik | Açıklama |
+|---|---|
+| Ana ekran | Büyük değer; min, ortalama ve maks. Analog bar yok. |
+| Grafik | Son 60 saniye. |
+| Temalar | Lacivert, Kağıt, Turuncu ve Yeşil. |
+| Son mod | Auto dahil, en son kullandığınız modda açılır. |
+| Diyotta kısa devre | İki hızlı bip. |
+| Uzun süren ölçümler | Boş ekran yerine geçen süreyle birlikte "Ölçülüyor" yazar. |
+| Şarj | Ölçüm yerine uyarı ekranı gösterir. |
+| Açılış ekranı | İki hazır tasarım veya kendi `LOGO.jpg` dosyanız. |
+
+<p align="center">
+  <img src="mockups/2-temalar.png" width="640" alt="Dört temada ana ekran">
+</p>
+
+Görseller tasarım taslağıdır.
+
+## Yazı tipleri
+
+`walcf` yumuşak hatlıdır. `daecer` ise Orhun yazıtlarındaki Göktürk harflerinden esinlenir. Rakamlar eşit genişliktedir, böylece değer değişirken yazı oynamaz.
+
+<p align="center">
+  <img src="docs/img/yazi-tipleri.png" width="640" alt="walcf ve daecer örnekleri">
+</p>
+
+## Mimari
+
+| Yol | Görevi |
+|---|---|
+| `ui/` | Donanımdan bağımsız C arayüzü |
+| `host/` | Arayüzü bilgisayarda çalıştırır |
+| `tests/` | Bellek ve tanımsız davranış denetimiyle derlenen testler |
+| `tools/` | Yazı tipi, logo ve ekran görüntüsü üreticileri |
+| `assets/` | Üretilen yazı tipleri ve logo |
+| `docs/` | Yol haritası ve görseller |
+
+## Derleme
+
+`gcc`, `make` ve Python 3 (Pillow ve fontTools ile) gerekir.
+
+```sh
+make test    # testleri çalıştırır
+make fonts   # yazı tipi ve logo verisini yeniden üretir
+```
+
+## Güvenlik
+
+- Bu firmware sertifikalı değildir ve garantisi yoktur. Yanlış gösterilen bir gerilim öldürebilir.
+- Doğrulanmış bir sürüm çıkana kadar şebeke geriliminde kullanmayın.
+- Şarj ekranı probları elektriksel olarak ayırmaz. Şarj olurken ölçüm yapmayın.
+
+## Lisans
+
+Open-DMT99, [GPL-3.0-or-later](LICENSE) ile lisanslanmıştır.
+
+Bu proje FNIRSI ile bağlantılı değildir ve FNIRSI tarafından onaylanmamıştır. FNIRSI ve DMT-99 adları yalnızca uyumlu cihazı belirtir. Depoda FNIRSI'ye ait kod, görsel veya firmware dosyası yoktur.

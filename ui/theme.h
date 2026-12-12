@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#ifndef THEME_H
+#define THEME_H
+#include <stdint.h>
+typedef struct { uint16_t bg, pan, fg, dim, acc, line, warn; } theme_t;
+enum { THEME_NAVY, THEME_PAPER, THEME_ORANGE, THEME_GREEN, THEME_N };
+extern const theme_t themes[THEME_N];
+#endif

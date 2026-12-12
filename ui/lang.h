@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#ifndef LANG_H
+#define LANG_H
+enum { LANG_TR, LANG_EN, LANG_N };
+// kimlik, Türkçe, İngilizce
+#define STRINGS(X) \
+    X(MODE_AUTO, "Otomatik ölçüm", "Auto measure") \
+    X(MODE_VDC, "DC Gerilim", "DC Voltage") \
+    X(MODE_VAC, "AC Gerilim", "AC Voltage") \
+    X(MODE_ADC, "DC Akım", "DC Current") \
+    X(MODE_AAC, "AC Akım", "AC Current") \
+    X(MODE_RES, "Direnç", "Resistance") \
+    X(MODE_CONT, "Süreklilik", "Continuity") \
+    X(MODE_DIODE, "Diyot", "Diode") \
+    X(MODE_CAP, "Kapasite", "Capacitance") \
+    X(MODE_FREQ, "Frekans", "Frequency") \
+    X(MODE_DUTY, "Doluluk oranı", "Duty cycle") \
+    X(MODE_TEMP, "Sıcaklık", "Temperature") \
+    X(MODE_NCV, "Temassız gerilim", "Non-contact voltage") \
+    X(MODE_LIVE, "Canlı uç", "Live wire") \
+    X(AUTORANGE, "Otomatik", "Auto") \
+    X(MANUAL, "Elle", "Manual") \
+    X(TRMS, "Etkin değer", "True RMS") \
+    X(MEASURING, "Ölçülüyor", "Measuring") \
+    X(LIVE_ON, "CANLI", "LIVE") \
+    X(LIVE_OFF, "Algılanmadı", "Not detected") \
+    X(OPEN_FW, "Açık kaynak firmware", "Open source firmware") \
+    X(HOLD, "Tutuluyor", "Hold") \
+    X(MIN, "Min", "Min") \
+    X(AVG, "Ort", "Avg") \
+    X(MAX, "Maks", "Max") \
+    X(LAST60, "Son 60 s", "Last 60 s") \
+    X(SHORT, "KISA DEVRE", "SHORT CIRCUIT") \
+    X(CHARGING, "Şarj oluyor", "Charging") \
+    X(NO_MEASURE, "Ölçüm kapalı", "Measurement off") \
+    X(UNPLUG, "Probları devreden ayırın", "Disconnect the probes") \
+    X(SETTINGS, "Ayarlar", "Settings") \
+    X(LANGUAGE, "Dil", "Language") \
+    X(LANG_NAME, "Türkçe", "English") \
+    X(THEME, "Tema", "Theme") \
+    X(THEME_NAVY, "Lacivert", "Navy") \
+    X(THEME_PAPER, "Kağıt", "Paper") \
+    X(THEME_ORANGE, "Turuncu", "Orange") \
+    X(THEME_GREEN, "Yeşil", "Green") \
+    X(FONT, "Yazı tipi", "Font") \
+    X(FONT_WALCF, "walcf", "walcf") \
+    X(FONT_DAECER, "daecer", "daecer") \
+    X(BRIGHTNESS, "Parlaklık", "Brightness") \
+    X(AUTO_OFF, "Otomatik kapanma", "Auto power off") \
+    X(MINUTES, "dk", "min") \
+    X(START_MODE, "Açılış modu", "Start mode") \
+    X(START_LAST, "Son kullanılan", "Last used") \
+    X(START_AUTO, "Otomatik", "Auto") \
+    X(SPLASH, "Açılış ekranı", "Boot screen") \
+    X(SPLASH_GOKTURK, "Göktürk", "Göktürk") \
+    X(SPLASH_WAVE, "Dalga", "Wave") \
+    X(SPLASH_CUSTOM, "Özel (LOGO.jpg)", "Custom (LOGO.jpg)") \
+    X(BUZZER, "Buzzer", "Buzzer") \
+    X(ON, "Açık", "On") \
+    X(OFF, "Kapalı", "Off")
+#define X(id, t, e) STR_##id,
+enum { STRINGS(X) STR_N };
+#undef X
+const char *tr(int lang, int id);
+#endif
