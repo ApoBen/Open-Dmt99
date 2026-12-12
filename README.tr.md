@@ -58,6 +58,34 @@ DMT-99'un donanımı sağlam, arayüzü ise karmaşık. Open-DMT99 donanımı ko
 
 Bu ekranları, bilgisayarda çalışan gerçek arayüz kodu çiziyor. [Bütün ekran görüntüleri](screenshots/).
 
+## Neredeyiz?
+
+**Çalışıyor**
+- [x] Yazılım gerçek DMT-99'da açılıyor
+- [x] Ekran, tuşlar, menü, grafik ve şarj ekranı
+- [x] Ölçüm çipiyle haberleşme ve ölçüm modları
+- [x] Linux'tan USB ile yükleme
+
+**Bilinen sorunlar**
+- [ ] Süreklilikte ses, problar ayrıldıktan sonra da sürüyor
+- [ ] Kapasitede "Ölçülüyor" yazısı geç çıkıyor, prob çekilince değer okunamadan kayboluyor
+- [ ] Otomatik mod orijinalden yavaş
+- [ ] Ayarlar ve son mod kaydedilmiyor
+
+**Sırada ne var?**
+- [ ] Osiloskop ve mantık analizörüyle hat kayıtları: orijinal yazılım ve bizimki
+- [ ] Ses, gecikme ve kapasite sorunlarını bu kayıtlara göre çözmek
+- [ ] Son okunan değeri, eski olduğu belli olacak şekilde ekranda tutmak
+- [ ] Rust denemesi (`no_std`, Embassy, `ch32-hal`): önce sınama ekranı, sonra haberleşme
+- [ ] Ayarların kalıcı kaydı
+- [ ] Her modu ikinci bir multimetreyle karşılaştırmak
+- [ ] İndirilebilir ilk sürüm
+
+**Uzak hedefler**
+- [ ] Akıllı otomatik mod
+- [ ] Ölçüm çipini tanımak ve doğrudan denetlenip denetlenemeyeceğini araştırmak
+- [ ] Kendi açılış resmin, NES ve küçük oyunlar
+
 ## Yazı tipleri
 
 `walcf` yumuşak hatlıdır. `daecer` ise Orhun yazıtlarındaki Göktürk harflerinden esinlenir. Rakamlar eşit genişliktedir, böylece değer değişirken yazı oynamaz.

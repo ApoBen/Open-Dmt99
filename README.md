@@ -58,6 +58,34 @@ The DMT-99 has solid hardware behind a cluttered interface. Open-DMT99 aims to k
 
 These screens are drawn by the firmware UI code running on a PC. [All screenshots](screenshots/).
 
+## Where are we?
+
+**Working**
+- [x] The firmware boots on a real DMT-99
+- [x] Display, buttons, menu, graph, and charging screen
+- [x] Communication with the measurement chip, and measurement modes
+- [x] USB installation from Linux
+
+**Known issues**
+- [ ] The continuity tone keeps sounding after the probes are separated
+- [ ] In capacitance mode, "Measuring" appears late and the value vanishes before it can be read when the probes are lifted
+- [ ] Auto mode is slower than the original
+- [ ] Settings and the last mode are not saved
+
+**Next**
+- [ ] Oscilloscope and logic analyzer captures of the original firmware and ours
+- [ ] Use those captures to fix the sound, latency, and capacitance issues
+- [ ] Keep the last reading on screen, clearly marked as old
+- [ ] Rust trial (`no_std`, Embassy, `ch32-hal`): the test screen first, then communication
+- [ ] Persistent settings
+- [ ] Compare every mode with a second multimeter
+- [ ] First downloadable release
+
+**Long term**
+- [ ] Smart auto mode
+- [ ] Identify the measurement chip and find out whether it can be controlled directly
+- [ ] Custom boot image, NES, and small games
+
 ## Fonts
 
 `walcf` has soft shapes. `daecer` is inspired by the Old Turkic letters of the Orkhon inscriptions. Digits have equal widths, so the reading does not jump as it changes.

@@ -110,6 +110,18 @@ Gizli tuş kombinasyonuyla açılır (tuşlar Aşama 1'den sonra seçilir); oyun
 
 Oyunlar ayrı bir yazılım dosyası olarak derlenir; ana yazılımla aynı anda sığmaz.
 
+## Rust'a geçiş planı
+Arayüz, paket çözücü ve testler C'de kalır ve Rust'tan çağrılır; önce yalnızca `hw/` katmanı taşınır. C sürümü, Rust sürümü alette onu geçene kadar silinmez.
+1. Hat kayıtları alınır. Dil değişse de sorunların nedeni bu kayıtlarla bulunur.
+2. Sınama ekranı Rust ile yazılır: açılış, güç tutma, ekran, tuşlar. Önyükleyicinin kesme içinden atlaması `riscv-rt` açılışında ayrıca ele alınır.
+3. USART1 DMA ve boş hat kesmesiyle, ses kendi göreviyle çalışır. Ekran SPI değil 16 bit paraleldir; DMA'nın kazancı ölçülür.
+4. Ses gecikmesi, kare süresi, RAM ve dosya boyutu C sürümüyle karşılaştırılır. Daha iyiyse geçilir.
+
+Kararlı geçiş ölçütleri: RAM en çok 32 KB, dosya en çok 167 KB, 0x6400 altına yazılmaz.
+
+### Ölçüm çipi
+Çipin modeli kesin bilinmiyor. Kendi yazılımı, koruması ve fabrika kalibrasyonu olabilir; silinirse ölçüm doğruluğu geri gelmeyebilir. Bu yüzden önce yalnızca dinlenir. Üzerine yazma ancak yedek bir kartta denenir.
+
 ## Güç tasarrufu (cihaz aşamasında, ölçerek)
 - Ekran yalnızca içerik değişince çizilir; sabit kare hızı yok.
 - İş yokken işlemci uyur (WFI), kesmeyle uyanır.
