@@ -101,7 +101,7 @@ These screens are drawn by the firmware UI code running on a PC. [All screenshot
   <img src="docs/img/board-en.jpg" width="800" alt="Labeled photo of the DMT-99 board: main processor, measurement chip, flash, buzzer, fuses, and connection pads">
 </p>
 
-Orange labels are assumptions. The pinout of the pads has not been measured, so do not connect a programmer based on this picture.
+Labels marked (?) are assumptions. The pinout of the pads has not been measured, so do not connect a programmer based on this picture.
 
 ## Architecture
 
