@@ -95,6 +95,14 @@ Bu ekranları, bilgisayarda çalışan gerçek arayüz kodu çiziyor. [Bütün e
   <img src="docs/img/yazi-tipleri.png" width="640" alt="walcf ve daecer örnekleri">
 </p>
 
+## Donanım
+
+<p align="center">
+  <img src="docs/img/kart-tr.jpg" width="800" alt="DMT-99 kartının gerçek fotoğrafı üzerinde etiketlenmiş parçalar: ana işlemci, ölçüm çipi, bellek, buzzer, sigortalar ve bağlantı uçları">
+</p>
+
+Turuncu etiketler tahmindir. Bağlantı uçlarının bacak sırası ölçülmedi, bu görsele bakarak programlayıcı bağlamayın.
+
 ## Mimari
 
 | Yol | Görevi |
