@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/img/acilis.png" width="640" alt="Boot screen: a half wolf, half deer logo in front of a waveform, with the word Türk in Old Turkic letters">
+  <img src="docs/img/boot.png" width="640" alt="Boot screen: a half wolf, half deer logo in front of a waveform, with the word Türk in Old Turkic letters">
 </p>
 
 > **Development status:** No firmware has been released and nothing here can be flashed yet. The interface is being developed on a PC and has not run on a real device.
@@ -53,7 +53,7 @@ The DMT-99 has solid hardware behind a cluttered interface. Open-DMT99 aims to k
 | Boot screen | Two built-in designs, or your own `LOGO.jpg`. |
 
 <p align="center">
-  <img src="mockups/2-temalar.png" width="640" alt="Main screen in the four themes">
+  <img src="mockups/2-themes.png" width="640" alt="Main screen in the four themes">
 </p>
 
 Images are design drafts.
@@ -63,7 +63,7 @@ Images are design drafts.
 `walcf` has soft shapes. `daecer` is inspired by the Old Turkic letters of the Orkhon inscriptions. Digits have equal widths, so the reading does not jump as it changes.
 
 <p align="center">
-  <img src="docs/img/yazi-tipleri.png" width="640" alt="Samples of walcf and daecer">
+  <img src="docs/img/fonts.png" width="640" alt="Samples of walcf and daecer">
 </p>
 
 ## Architecture

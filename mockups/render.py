@@ -52,7 +52,8 @@ class Screen:
         self.rect((x + 2, y + 2, x + 2 + 16 * pct // 100, y + 8), "dim")
 
 
-V = dict(mode="DC Gerilim", short="V DC", val="12.35", unit="V", auto="Otomatik", min="12.30", max="12.40", avg="12.34")
+V = dict(mode="DC Gerilim", short="V DC", val="12.35", unit="V", auto="Otomatik", min="12.30", max="12.40", avg="12.34", labels=("Min", "Ort", "Maks"))
+EN = dict(V, mode="DC Voltage", auto="Auto", labels=("Min", "Avg", "Max"))
 
 
 # --- 4 yerleşim ---
@@ -63,7 +64,7 @@ def a_sade(s, r=V):
     s.digits(266, 142, r["val"], 78)
     s.text((274, 142), r["unit"], 32, "acc", "Medium")
     s.hline(184, 14, 306)
-    for x, k, v in ((14, "Min", r["min"]), (118, "Ort", r["avg"]), (222, "Maks", r["max"])):
+    for x, k, v in zip((14, 118, 222), r.get("labels", V["labels"]), (r["min"], r["avg"], r["max"])):
         s.text((x, 204), k, 13, "dim")
         s.text((x, 226), v, 18, weight="Medium")
 
@@ -166,5 +167,6 @@ def sheet(name, items):
 sheet("1-yerlesimler.png", [("A  Sade", shot(a_sade, "Lacivert")), ("B  Mod listeli", shot(b_endustri, "Lacivert")),
                             ("C  Laboratuvar", shot(c_lab, "Lacivert")), ("D  Dev rakam", shot(d_buyuk, "Lacivert"))])
 sheet("2-temalar.png", [(n, shot(a_sade, n)) for n in THEMES])
+sheet("2-themes.png", [(en, shot(lambda s: a_sade(s, EN), tr)) for tr, en in zip(THEMES, ("Navy", "Paper", "Orange", "Green"))])
 sheet("3-ekranlar.png", [("Diyotta kısa devre", shot(diode_short, "Lacivert")), ("Ayarlar", shot(menu, "Lacivert")),
                          ("Şarj ekranı", shot(charging, "Lacivert")), ("C yerleşimi, Kağıt tema", shot(c_lab, "Kağıt"))])
