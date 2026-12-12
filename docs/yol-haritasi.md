@@ -111,5 +111,12 @@ Gizli tuş kombinasyonuyla açılır (tuşlar Aşama 1'den sonra seçilir); oyun
 - Ekran yalnızca içerik değişince çizilir; sabit kare hızı yok.
 - İş yokken işlemci uyur (WFI), kesmeyle uyanır.
 - Bir süre tuşa basılmaz ve değer değişmezse parlaklık kısılır. Canlı uç, gerilim ve kısa devre uyarısında kısılmaz.
-- Saat 144 MHz'ten düşürülür (ör. 72 MHz). Seri hat, PWM ve zamanlayıcı bölücüleri yeniden hesaplanır. Hız aşırtma yok.
+- Saat 144 MHz'ten düşürülür (ör. 72 MHz). Seri hat, PWM ve zamanlayıcı bölücüleri yeniden hesaplanır. Hız aşırtma yalnızca gelişmiş modda.
 - Kazanç, USB'ye bağlı değilken pil ömrüyle veya akım ölçülerek karşılaştırılır.
+
+## Gelişmiş mod (NES aşamasında)
+- Ayarlarda ayrı bölüm, varsayılan kapalı. İlk açılışta sorumluluk reddi gösterilir, kullanıcı onaylamadan açılmaz.
+- İşlemci hızı: tasarruf, normal (144 MHz) ve hız aşırtma. Hız aşırtma değerleri cihazda denenerek belirlenir.
+- Hız aşırtma yalnızca oyunda çalışır; ölçüme dönünce normal hıza geçilir.
+- Hız aşırtma kaydedilmez: cihaz her açılışta normal hızla başlar. Donarsa bekçi zamanlayıcı yeniden başlatır.
+- Sorumluluk reddi güvenlik kurallarını kaldırmaz: şarjda ölçüm yok, uyarılar kapatılamaz.
