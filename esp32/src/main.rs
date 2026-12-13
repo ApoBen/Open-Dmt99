@@ -40,7 +40,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.3.2";
+const FW_VER: &str = "0.3.3";
 
 // ESP32 spiffs bölümü (0x290000, 1.37 MB) DMT-99 OTA ön-belleği olarak kullanılır.
 const DMT_STAGE_OFF: u32 = 0x290000;
@@ -260,8 +260,8 @@ fn main() -> ! {
 
     println!("open-dmt99-esp32 v{FW_VER} boot (slot={active_slot})");
 
-    // İlk 1.5 sn GPIO0/GPIO1 serbest & Wi-Fi kapalı: DMT-99 rahatça açılır.
-    delay_ms(1500);
+    // İlk 3 sn GPIO0/GPIO1 serbest & Wi-Fi kapalı: DMT-99 pilde açılış + LCD + ASIC'i güvenle tamamlasın.
+    delay_ms(3000);
 
     // Pin testi (v0.3.1): GPIO1 = TX -> PA13 RX, GPIO0 = RX <- PA14 TX, 57600 baud
     let mut uart = Uart::new(
@@ -287,6 +287,7 @@ fn main() -> ! {
             .with_password(String::from(WIFI_PASS)),
     );
     wifi_ctrl.set_config(&client_cfg).expect("set_config");
+    let _ = wifi_ctrl.set_power_saving(esp_radio::wifi::PowerSaveMode::Minimum);
     wifi_ctrl.start().expect("wifi::start");
 
     unsafe {

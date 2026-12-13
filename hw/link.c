@@ -68,7 +68,7 @@ static __attribute__((always_inline)) inline uint16_t crc16_update(uint16_t crc,
 }
 
 // RAM içinde çalışan (Flash silerken/yazarken Flash'a hiç erişmeyen) OTA yazıcı
-static __attribute__((noinline, section(".data"))) void ota_run_ram(uint32_t total_size) {
+static __attribute__((noinline, section(".ramfunc"))) void ota_run_ram(uint32_t total_size) {
     // Tüm kesmeleri kapat
     __asm__ volatile("csrci mstatus, 8");
     uint8_t pg[256];
