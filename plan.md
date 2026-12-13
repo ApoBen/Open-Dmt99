@@ -45,24 +45,21 @@ Bu doküman, **FNIRSI DMT-99** (CH32V303RCT6) için OpenOSC kalitesinde, tamamen
 
 ---
 
-## Faz 3 — ESP32-C3 SuperMini Kablosuz Modül (Rust) & Kablosuz OTA (Sıradaki)
+## Faz 3 — ESP32-C3 SuperMini Kablosuz Modül (Rust) & Kablosuz OTA (Aktif — Çift Yönlü OTA Çalışıyor ✓)
 
-**Hedef:** `USART2 (PA2/PA3)` + switched `3.3V` üzerinden ESP32-C3 SuperMini entegrasyonu ile kablosuz veri, ekran görüntüsü, uzaktan özelleştirme ve DMT-99 OTA güncellemesi.
+**Hedef:** Mevcut 4-pin RVSWD başlığı (`+3.3V`, `GND`, `PA14/SWCLK`, `PA13/SWDIO` ↔ ESP32-C3 `GPIO0`/`GPIO1`) üzerinden kablosuz canlı veri, ekran görüntüsü, uzaktan özelleştirme ve hem ESP32 hem DMT-99 için %100 kablosuz OTA güncellemesi.
 
 ### 3.1 Donanım & Protokol Katmanı (`CH32V303 ↔ ESP32-C3`)
-- [ ] **Bağlantı:** `PA2 (TX2)` ↔ ESP32-C3 RX, `PA3 (RX2)` ↔ ESP32-C3 TX, switched `3.3V` + `GND` (cihaz kapanınca ESP32-C3 de kapanır; idle deep-sleep desteği).
-- [ ] **Çerçeveli İkili + SCPI Protokolü (CRC-16):**
-  - Canlı ölçüm paket akışı (düşük gecikme).
-  - **Ekran Görüntüsü (SS) Aktarımı:** DMT-99'un mevcut ekranını bant-bant RLE/sıkıştırılmış RGB565 olarak ESP32-C3'e göndermesi (RAM maliyeti artırmadan).
-  - **Datalogger Senkronizasyonu:** `W25Q64` üzerindeki kayıtlı CSV oturumlarını çekme.
-  - **Uzaktan Arayüz/Tema Özelleştirme:** Tema renkleri, düzen yerleşimi, eşikler ve ayarların telefon/web üzerinden anlık uygulanıp `store.c` ile kalıcı kaydedilmesi.
+- [x] **4-Pinli Başlık Bağlantısı:** `+3.3V`, `GND`, `PA14/PA13` ↔ `GPIO0`/`GPIO1` (57600 baud, CRC-16, sıfır paket kaybı — gerçek donanımda doğrulandı).
+- [x] **Canlı Ölçüm Akışı (`GET /meter`):** 200 ms periyotlu CRC-16 telemetri çerçevesi (`st`, `mode`, `unit`, `decimals`, `value`, `flags`, `battery`).
+- [ ] **Ekran Görüntüsü (SS) Aktarımı (`GET /screenshot`):** DMT-99'un mevcut ekranını bant-bant RGB565/BMP/PNG olarak ESP32-C3 üzerinden indirme.
+- [ ] **Uzaktan Arayüz/Tema Özelleştirme:** Tema renkleri, düzen yerleşimi, eşikler ve ayarların telefon/web üzerinden anlık uygulanıp `store.c` ile kalıcı kaydedilmesi.
+- [ ] **Datalogger Senkronizasyonu:** `W25Q64` üzerindeki kayıtlı CSV oturumlarını çekme.
 
-### 3.2 Kablosuz DMT-99 OTA Güncelleme (`boot/` + ESP32-C3)
-- [ ] `boot/` USB FAT16 bootloader'ına **`USART2` UART-OTA protokolü** eklenmesi:
-  - DMT-99 normal çalışırken ESP32-C3'ten "OTA Başlat" komutu gelince RTC/RAM sihirli bayrağı ile bootloader'a yeniden başlar.
-  - Bootloader, 256 B bloklar + blok CRC + toplam SHA/CRC32 doğrulaması ile `0x08006400..0x0803EFFF` aralığına yazar.
-  - Başarısız aktarımda USB FAT16 kurtarma modu her zaman sağlam kalır (brick koruması).
-- [ ] **ESP32-C3 Rust Firmware:** Wi-Fi (AP + Station + mDNS `dmt99.local`), BLE GATT, gömülü hafif Web arayüzü, NTP zaman senkronizasyonu ve hem kendi OTA'sı hem DMT-99 OTA'sı.
+### 3.2 Kablosuz Çift Yönlü OTA Güncelleme (`ESP32-C3` + `DMT-99`)
+- [x] **ESP32-C3 Kablosuz Self-OTA (`POST /ota/esp32`):** Çift `app0`/`app1` slotlu, geri dönüş korumalı (`OtaImageState::Valid`), 8.5 dBm düşük güçte doğrulandı.
+- [x] **DMT-99 Kablosuz RAM-OTA (`POST /ota/dmt99`):** ESP32 `spiffs` (0x290000) ön-bellekleme + CH32V303 `%100 RAM içi` `ota_run_ram()` 256 B sayfa CRC-16 yazıcı + `PC1` düşmeden doğrudan yeni uygulamaya geçiş (~39 sn, USB FAT16 `boot/` kalıcı kurtarma olarak dokunulmadı — gerçek donanımda doğrulandı!).
+- [ ] **Final Sürüm (Unutma!):** **BLE GATT birincil bağlantı** + AP/BLE üzerinden Wi-Fi kurulumu (`.gitignore`'lu geçici `esp32/wifi.local` kaldırılacak), gömülü web arayüzü ve NTP zaman senkronizasyonu.
 
 ---
 

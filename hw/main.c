@@ -7,6 +7,7 @@
 #include "adc.h"
 #include "hw.h"
 #include "io.h"
+#include "link.h"
 #include "store.h"
 #include "sys.h"
 
@@ -178,6 +179,7 @@ int main(void) {
     lcd_init();
     uart_init();
     adc_init();
+    link_init();
     store_load(&set);
     ui_init(&u, &set);
     u.battery = battery_percent(battery_mv());
@@ -259,5 +261,6 @@ int main(void) {
             if (bat != u.battery) { u.battery = bat; need_draw = true; }
         }
         if (need_draw) { need_draw = false; t_last_draw = t; draw(0, false); }
+        link_poll(&u, t);
     }
 }

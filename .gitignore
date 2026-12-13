@@ -5,3 +5,5 @@ yedek/
 build/
 .orch/
 __pycache__/
+esp32/target/
+esp32/wifi.local
