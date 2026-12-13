@@ -78,6 +78,7 @@ static __attribute__((noinline, section(".ramfunc"))) void ota_run_ram(uint32_t 
     tx_byte_inline(0xAAu);
 
     uint32_t pages = (total_size + 255u) / 256u;
+    uint32_t fails = 0;
     for (uint32_t p = 0; p < pages; ) {
         *(volatile uint32_t *)0x40003000u = 0xAAAAu; // IWDG besle
 
@@ -97,8 +98,14 @@ static __attribute__((noinline, section(".ramfunc"))) void ota_run_ram(uint32_t 
         uint16_t want = (uint16_t)c_lo | ((uint16_t)c_hi << 8);
         if (!ok || crc != want) {
             tx_byte_inline(0xEEu); // NACK: aynı sayfayı tekrar iste
+            if (++fails >= 50u) {
+                // 5 sn cevapsız kalırsa kilitlenme: PC1 güç kilidini bırak ve kapan
+                *(volatile uint32_t *)(PC + BCR) = 2u;
+                for (;;) {}
+            }
             continue;
         }
+        fails = 0;
 
         // 4 KB standart silme (sayfa 4 KB sınırındaysa) + 16-bit standart PG (hw/store.c ile %100 kanıtlı)
         uint32_t addr = APP_BASE + p * 256u;

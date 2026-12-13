@@ -4,6 +4,8 @@
 
 extern crate alloc;
 
+mod rvswd;
+
 use alloc::string::String;
 use core::fmt::Write as _;
 use embedded_storage::{ReadStorage, Storage};
@@ -40,7 +42,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.5.4";
+const FW_VER: &str = "0.5.5";
 
 const INDEX_HTML: &str = r#"<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open-DMT99</title><style>
 body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.4 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
@@ -163,6 +165,8 @@ enum ReqKind {
     Screenshot { sent: usize, hdr_sent: bool },
     EspOta { total: usize, written: usize },
     DmtOta { total: usize, written: usize },
+    RvswdProbe,
+    RvswdFlash { total: usize, written: usize, addr: u32 },
     NotFound,
 }
 
@@ -467,7 +471,7 @@ fn main() -> ! {
 
     let mut led = Output::new(peripherals.GPIO8, Level::High, OutputConfig::default());
 
-    esp_alloc::heap_allocator!(size: 128 * 1024);
+    esp_alloc::heap_allocator!(size: 72 * 1024);
 
     let mut flash = FlashStorage::new(peripherals.FLASH);
     let mut active_slot = "unknown";
@@ -705,6 +709,28 @@ fn main() -> ! {
                             } else {
                                 req = ReqKind::NotFound;
                             }
+                        } else if hdr.starts_with(b"GET /rvswd/probe ") {
+                            req = ReqKind::RvswdProbe;
+                        } else if hdr.starts_with(b"POST /rvswd/flash ")
+                            || hdr.starts_with(b"POST /rvswd/flash_boot ")
+                        {
+                            let addr = if hdr.starts_with(b"POST /rvswd/flash_boot ") {
+                                0x0800_0000u32
+                            } else {
+                                0x0800_6400u32
+                            };
+                            if let Some(cl) = parse_content_length(hdr) {
+                                if cl >= 256 && cl <= DMT_MAX_SIZE {
+                                    ota_part_offset = DMT_STAGE_OFF;
+                                    ota_flash_off = 0;
+                                    ota_sec_len = 0;
+                                    req = ReqKind::RvswdFlash { total: cl, written: 0, addr };
+                                } else {
+                                    req = ReqKind::NotFound;
+                                }
+                            } else {
+                                req = ReqKind::NotFound;
+                            }
                         } else if hdr.starts_with(b"POST /ota/dmt99 ") {
                             if let Some(cl) = parse_content_length(hdr) {
                                 if cl >= 1024 && cl <= DMT_MAX_SIZE {
@@ -722,11 +748,17 @@ fn main() -> ! {
                             req = ReqKind::NotFound;
                         }
 
-                        if matches!(req, ReqKind::EspOta { .. } | ReqKind::DmtOta { .. }) {
+                        if matches!(
+                            req,
+                            ReqKind::EspOta { .. }
+                                | ReqKind::DmtOta { .. }
+                                | ReqKind::RvswdFlash { .. }
+                        ) {
                             let tail = &hdr_buf[body_start..body_start + already_in_hdr];
                             let (total, written) = match &mut req {
                                 ReqKind::EspOta { total, written }
-                                | ReqKind::DmtOta { total, written } => (*total, written),
+                                | ReqKind::DmtOta { total, written }
+                                | ReqKind::RvswdFlash { total, written, .. } => (*total, written),
                                 _ => unreachable!(),
                             };
                             let mut chunks = [tail, &data[take..]];
@@ -752,11 +784,19 @@ fn main() -> ! {
                     }
                 }
 
-                if matches!(req, ReqKind::EspOta { .. } | ReqKind::DmtOta { .. }) {
-                    let is_dmt = matches!(req, ReqKind::DmtOta { .. });
+                if matches!(
+                    req,
+                    ReqKind::EspOta { .. } | ReqKind::DmtOta { .. } | ReqKind::RvswdFlash { .. }
+                ) {
+                    let kind = match req {
+                        ReqKind::DmtOta { .. } => 1u8,
+                        ReqKind::RvswdFlash { addr, .. } => if addr == 0x0800_0000 { 3u8 } else { 2u8 },
+                        _ => 0u8,
+                    };
                     let (total, written) = match &mut req {
                         ReqKind::EspOta { total, written }
-                        | ReqKind::DmtOta { total, written } => (*total, written),
+                        | ReqKind::DmtOta { total, written }
+                        | ReqKind::RvswdFlash { total, written, .. } => (*total, written),
                         _ => unreachable!(),
                     };
                     for &b in data {
@@ -780,7 +820,7 @@ fn main() -> ! {
                             let _ = flash.write(ota_part_offset + ota_flash_off, &ota_sector);
                             ota_sec_len = 0;
                         }
-                        if is_dmt {
+                        if kind == 1 {
                             match run_dmt99_ota(&mut uart, &mut flash, total) {
                                 Ok(()) => {
                                     let _ = sock.send_slice(
@@ -792,6 +832,27 @@ fn main() -> ! {
                                     let _ = write!(
                                         r,
                                         "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nDMT99 OTA ERR: {msg}\n"
+                                    );
+                                    let _ = sock.send_slice(r.as_bytes());
+                                }
+                            }
+                        } else if kind == 2 || kind == 3 {
+                            let target = if kind == 3 { 0x0800_0000u32 } else { 0x0800_6400u32 };
+                            match rvswd::flash_from_stage(&mut flash, DMT_STAGE_OFF, target, total as u32) {
+                                Ok(pages) => {
+                                    let mut r = String::new();
+                                    let _ = write!(
+                                        r,
+                                        "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nRVSWD FLASH OK ({pages} pages -> 0x{target:08X}), rebooting ESP32\n"
+                                    );
+                                    let _ = sock.send_slice(r.as_bytes());
+                                    reboot_at = Some(Instant::now() + Duration::from_millis(300));
+                                }
+                                Err(msg) => {
+                                    let mut r = String::new();
+                                    let _ = write!(
+                                        r,
+                                        "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nRVSWD FLASH ERR: {msg}\n"
                                     );
                                     let _ = sock.send_slice(r.as_bytes());
                                 }
@@ -892,6 +953,30 @@ fn main() -> ! {
                         sock.close();
                         req = ReqKind::None;
                     }
+                }
+                ReqKind::RvswdProbe => {
+                    let mut resp = String::new();
+                    match rvswd::attach() {
+                        Ok((rv, st)) => {
+                            let fl0 = rv.rmem(0x0800_0000);
+                            let ap0 = rv.rmem(0x0800_6400);
+                            let ctl = rv.rmem(0x4002_2010);
+                            let _ = write!(
+                                resp,
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{{\"ok\":true,\"dio\":{},\"clk\":{},\"dmstat\":\"{:08x}\",\"fl0\":\"{:08x}\",\"app0\":\"{:08x}\",\"ctlr\":\"{:08x}\"}}\n",
+                                rv.dio, rv.clk, st, fl0, ap0, ctl
+                            );
+                        }
+                        Err(()) => {
+                            let _ = write!(
+                                resp,
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{{\"ok\":false,\"err\":\"no_rvswd_reply\"}}\n"
+                            );
+                        }
+                    }
+                    let _ = sock.send_slice(resp.as_bytes());
+                    sock.close();
+                    req = ReqKind::None;
                 }
                 ReqKind::NotFound => {
                     let _ = sock.send_slice(

@@ -113,7 +113,19 @@ static bool packets(void) {
         const uint8_t *p = q[q_out].b;
         reading_t r;
         if (q[q_out].n == 10 && p[2] == 0xFD && p[3] == wire_id(id)) tries = 0; // çip modu onayladı
-        if (!packet_read(p, q[q_out].n, &mode, &r) || u.screen == SCR_CHARGE) continue;
+        if (!packet_read(p, q[q_out].n, &mode, &r) || u.screen == SCR_CHARGE) {
+            // Otomatik modda ASIC boş/algılamasız ekran (----) yolladıysa önceki ölçümü (ör. 235 V) 2 sn bekletmeden anında temizle
+            if (u.screen != SCR_CHARGE && id == ID_AUTO && !tries &&
+                q[q_out].n >= 12 && p[0] == 0x5A && p[1] == 0xA5 && p[2] != 0xFD) {
+                sm = (smart_t){0};
+                if (!hold) {
+                    last = (reading_t){.st = RD_NONE, .mode = MD_AUTO, .automode = true};
+                    ui_feed(&u, &last, now_ms());
+                    fed = true;
+                }
+            }
+            continue;
+        }
         if (id == ID_CONT && (r.mode == MD_DIODE || r.mode == MD_RES)) r.mode = MD_CONT;
         if (tries) {
             // çip zaten istenen modda ölçüm yolluyorsa 0xFD onayını beklemeden kabul et
