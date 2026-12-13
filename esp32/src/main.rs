@@ -40,7 +40,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.5.2";
+const FW_VER: &str = "0.5.4";
 
 const INDEX_HTML: &str = r#"<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open-DMT99</title><style>
 body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.4 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
@@ -231,6 +231,25 @@ fn capture_dmt99_screenshot<D: esp_hal::DriverMode>(
     }
     if !acked { return Err("DMT-99 did not ACK screenshot"); }
 
+    // Önce sıkıştırılmış RLE akışını doğrudan RAM'e topla (Flash yazma beklemesi yok -> 0 FIFO taşması!)
+    let mut rle_buf = alloc::vec::Vec::with_capacity(24 * 1024);
+    let t_cap = Instant::now();
+    let mut done = false;
+    while !done && t_cap.elapsed() < Duration::from_secs(10) {
+        let mut b = [0u8; 64];
+        if let Ok(n) = uart.read_buffered(&mut b) {
+            for &ch in &b[..n] {
+                if rle_buf.len() % 3 == 0 && ch == 0 {
+                    done = true;
+                    break;
+                }
+                if rle_buf.len() < 48 * 1024 {
+                    rle_buf.push(ch);
+                }
+            }
+        }
+    }
+
     // 70-bayt 16-bit RGB565 BMP başlığı (320x240, top-down height = -240, BI_BITFIELDS)
     let mut hdr = [0u8; SS_BMP_HDR_LEN];
     hdr[0] = b'B'; hdr[1] = b'M';
@@ -252,45 +271,28 @@ fn capture_dmt99_screenshot<D: esp_hal::DriverMode>(
     let mut sec_len: usize = SS_BMP_HDR_LEN;
     let mut flash_off: u32 = 0;
     let mut pixels: usize = 0;
-    let mut rle = [0u8; 3];
-    let mut rle_i: usize = 0;
 
-    let t_cap = Instant::now();
-    while pixels < 320 * 240 && t_cap.elapsed() < Duration::from_secs(12) {
-        let mut b = [0u8; 64];
-        if let Ok(n) = uart.read_buffered(&mut b) {
-            for &ch in &b[..n] {
-                if rle_i == 0 && ch == 0 {
-                    pixels = 320 * 240;
-                    break;
-                }
-                rle[rle_i] = ch;
-                rle_i += 1;
-                if rle_i == 3 {
-                    rle_i = 0;
-                    let cnt = rle[0] as usize;
-                    let lo = rle[1];
-                    let hi = rle[2];
-                    for _ in 0..cnt {
-                        if pixels >= 320 * 240 { break; }
-                        sec[sec_len] = lo;
-                        sec_len += 1;
-                        if sec_len == 4096 {
-                            let _ = flash.write(SS_STAGE_OFF + flash_off, &sec);
-                            flash_off += 4096;
-                            sec_len = 0;
-                        }
-                        sec[sec_len] = hi;
-                        sec_len += 1;
-                        if sec_len == 4096 {
-                            let _ = flash.write(SS_STAGE_OFF + flash_off, &sec);
-                            flash_off += 4096;
-                            sec_len = 0;
-                        }
-                        pixels += 1;
-                    }
-                }
+    for chunk in rle_buf.chunks_exact(3) {
+        let cnt = chunk[0] as usize;
+        let lo = chunk[1];
+        let hi = chunk[2];
+        for _ in 0..cnt {
+            if pixels >= 320 * 240 { break; }
+            sec[sec_len] = lo;
+            sec_len += 1;
+            if sec_len == 4096 {
+                let _ = flash.write(SS_STAGE_OFF + flash_off, &sec);
+                flash_off += 4096;
+                sec_len = 0;
             }
+            sec[sec_len] = hi;
+            sec_len += 1;
+            if sec_len == 4096 {
+                let _ = flash.write(SS_STAGE_OFF + flash_off, &sec);
+                flash_off += 4096;
+                sec_len = 0;
+            }
+            pixels += 1;
         }
     }
     if sec_len > 0 {
@@ -465,7 +467,7 @@ fn main() -> ! {
 
     let mut led = Output::new(peripherals.GPIO8, Level::High, OutputConfig::default());
 
-    esp_alloc::heap_allocator!(size: 72 * 1024);
+    esp_alloc::heap_allocator!(size: 128 * 1024);
 
     let mut flash = FlashStorage::new(peripherals.FLASH);
     let mut active_slot = "unknown";

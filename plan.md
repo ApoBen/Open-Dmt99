@@ -52,7 +52,7 @@ Bu doküman, **FNIRSI DMT-99** (CH32V303RCT6) için OpenOSC kalitesinde, tamamen
 ### 3.1 Donanım & Protokol Katmanı (`CH32V303 ↔ ESP32-C3`)
 - [x] **4-Pinli Başlık Bağlantısı:** `+3.3V`, `GND`, `PA14/PA13` ↔ `GPIO0`/`GPIO1` (57600 baud, CRC-16, sıfır paket kaybı — gerçek donanımda doğrulandı).
 - [x] **Canlı Ölçüm Akışı (`GET /meter`):** 200 ms periyotlu CRC-16 telemetri çerçevesi (`st`, `mode`, `unit`, `decimals`, `value`, `flags`, `battery`).
-- [ ] **Ekran Görüntüsü (SS) Aktarımı (`GET /screenshot`):** DMT-99'un mevcut ekranını bant-bant RGB565/BMP/PNG olarak ESP32-C3 üzerinden indirme.
+- [x] **Ekran Görüntüsü (SS) Aktarımı (`GET /screenshot.bmp`):** DMT-99'un mevcut ekranını 0 B ek RAM ile bant-bant RLE sıkıştırıp ESP32-C3 RAM tamponundan kayıpsız `320×240` RGB565 BMP olarak indirme (gerçek donanımda piksel-piksel doğrulandı!).
 - [ ] **Uzaktan Arayüz/Tema Özelleştirme:** Tema renkleri, düzen yerleşimi, eşikler ve ayarların telefon/web üzerinden anlık uygulanıp `store.c` ile kalıcı kaydedilmesi.
 - [ ] **Datalogger Senkronizasyonu:** `W25Q64` üzerindeki kayıtlı CSV oturumlarını çekme.
 
