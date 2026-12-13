@@ -40,7 +40,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.4.5";
+const FW_VER: &str = "0.5.2";
 
 const INDEX_HTML: &str = r#"<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open-DMT99</title><style>
 body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.4 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
@@ -53,17 +53,24 @@ body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.4 system-ui,sans-seri
 .tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;min-height:26px}
 .tag{padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;background:#21262d;color:#c9d1d9}
 .t-warn{background:#f85149;color:#0d1117}.t-acc{background:#58a6ff;color:#0d1117}
+.btn{margin-top:14px;width:100%;padding:10px;border:1px solid #30363d;border-radius:10px;background:#21262d;color:#e6edf3;font-weight:700;cursor:pointer}
+.btn:hover{background:#30363d}
+#ss{display:none;width:100%;margin-top:12px;border-radius:8px;border:1px solid #30363d}
 .ft{margin-top:18px;padding-top:12px;border-top:1px solid #21262d;display:flex;justify-content:space-between;font-size:12px;color:#8b949e}
 </style></head><body><div class="c">
 <div class="top"><span id="m" class="mode">Bağlanıyor...</span><span id="b">--%</span></div>
 <div id="v" class="val">----</div><div id="u" class="unit"></div>
 <div id="t" class="tags"></div>
+<button class="btn" onclick="takeSS()">Ekran Görüntüsü Al (SS)</button>
+<img id="ss" alt="DMT-99 Ekran">
 <div class="ft"><span>Open-DMT99 Wi-Fi</span><span id="rx">rx: 0</span></div>
 </div><script>
 const M=["Otomatik","DC Gerilim","AC Gerilim","DC Akım","AC Akım","Direnç","Süreklilik","Diyot","Kapasite","Frekans","Doluluk","Sıcaklık","NCV","Canlı Uç"];
 const U=["","V","mV","A","mA","µA","Ω","kΩ","MΩ","nF","µF","mF","Hz","kHz","MHz","%","°C","°F"];
+let busy=false;
 function fmt(v,d){let s=Math.abs(v).toString().padStart(d+1,'0');if(d>0)s=s.slice(0,-d)+'.'+s.slice(-d);return(v<0?'-':'')+s}
-async function poll(){try{let r=await fetch('/meter'),j=await r.json();
+function takeSS(){busy=true;let img=document.getElementById('ss');img.onload=img.onerror=()=>{busy=false};img.style.display='block';img.src='/screenshot.bmp?t='+Date.now();}
+async function poll(){if(busy)return;try{let r=await fetch('/meter'),j=await r.json();
 document.getElementById('m').textContent=M[j.mode]||'Mod '+j.mode;
 document.getElementById('b').textContent='Pil %'+j.battery;
 document.getElementById('rx').textContent='rx: '+j.rx_count;
@@ -79,12 +86,15 @@ if(hv)tg.push('<span class="tag t-warn">HV!</span>');
 if(sh)tg.push('<span class="tag t-warn">KISA DEVRE</span>');
 document.getElementById('t').innerHTML=tg.join('');
 }catch(e){}}
-setInterval(poll,250);poll();
+setInterval(poll,300);poll();
 </script></body></html>"#;
 
-// ESP32 spiffs bölümü (0x290000, 1.37 MB) DMT-99 OTA ön-belleği olarak kullanılır.
+// ESP32 spiffs bölümü: 0x290000..0x2CFFFF DMT-99 OTA, 0x2D0000..0x2FFFFF ekran görüntüsü BMP
 const DMT_STAGE_OFF: u32 = 0x290000;
 const DMT_MAX_SIZE: usize = 227 * 1024;
+const SS_STAGE_OFF: u32 = 0x2D0000;
+const SS_BMP_HDR_LEN: usize = 70;
+const SS_BMP_TOTAL: usize = SS_BMP_HDR_LEN + 320 * 240 * 2; // 153,670 bayt
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
@@ -150,9 +160,146 @@ enum ReqKind {
     Index,
     Status,
     Meter,
+    Screenshot { sent: usize, hdr_sent: bool },
     EspOta { total: usize, written: usize },
     DmtOta { total: usize, written: usize },
     NotFound,
+}
+
+fn capture_dmt99_screenshot<D: esp_hal::DriverMode>(
+    uart: &mut Uart<'_, D>,
+    flash: &mut FlashStorage<'_>,
+) -> Result<(), &'static str> {
+    let mut cmd = [0u8; 8];
+    cmd[0] = 0xD9;
+    cmd[1] = 0x53; // CMD_SS
+    let hc = crc16(&cmd[..6]);
+    cmd[6..8].copy_from_slice(&hc.to_le_bytes());
+
+    let mut acked = false;
+    for _ in 0..5 {
+        let mut drain = [0u8; 64];
+        while let Ok(n) = uart.read_buffered(&mut drain) {
+            if n == 0 {
+                break;
+            }
+        }
+        let start = Instant::now();
+        let mut rx = [0u8; 16];
+        let mut len: usize = 0;
+        let mut got_sync = false;
+        while start.elapsed() < Duration::from_secs(2) {
+            let mut b = [0u8; 16];
+            if let Ok(n) = uart.read_buffered(&mut b) {
+                for &ch in &b[..n] {
+                    if len == 0 && ch != 0xD9 { continue; }
+                    if len == 1 && ch != 0x54 { len = if ch == 0xD9 { 1 } else { 0 }; continue; }
+                    rx[len] = ch;
+                    len += 1;
+                    if len == 16 {
+                        if crc16(&rx[..14]) == u16::from_le_bytes([rx[14], rx[15]]) {
+                            got_sync = true;
+                            break;
+                        }
+                        len = 0;
+                    }
+                }
+            }
+            if got_sync { break; }
+        }
+        if !got_sync { return Err("No telemetry"); }
+
+        let _ = uart.write(&cmd);
+        let _ = uart.flush();
+
+        let t_rdy = Instant::now();
+        let mut prev = 0u8;
+        while t_rdy.elapsed() < Duration::from_millis(80) {
+            let mut b = [0u8; 16];
+            if let Ok(n) = uart.read_buffered(&mut b) {
+                for &ch in &b[..n] {
+                    if prev == 0xAA && ch == 0x53 {
+                        acked = true;
+                        break;
+                    }
+                    prev = ch;
+                }
+            }
+            if acked { break; }
+        }
+        if acked { break; }
+    }
+    if !acked { return Err("DMT-99 did not ACK screenshot"); }
+
+    // 70-bayt 16-bit RGB565 BMP başlığı (320x240, top-down height = -240, BI_BITFIELDS)
+    let mut hdr = [0u8; SS_BMP_HDR_LEN];
+    hdr[0] = b'B'; hdr[1] = b'M';
+    hdr[2..6].copy_from_slice(&(SS_BMP_TOTAL as u32).to_le_bytes());
+    hdr[10..14].copy_from_slice(&(SS_BMP_HDR_LEN as u32).to_le_bytes());
+    hdr[14..18].copy_from_slice(&56u32.to_le_bytes()); // BITMAPV3INFOHEADER (40 + 16 masks)
+    hdr[18..22].copy_from_slice(&320i32.to_le_bytes());
+    hdr[22..26].copy_from_slice(&(-240i32).to_le_bytes()); // top-down
+    hdr[26..28].copy_from_slice(&1u16.to_le_bytes());
+    hdr[28..30].copy_from_slice(&16u16.to_le_bytes()); // 16-bit RGB565
+    hdr[30..34].copy_from_slice(&3u32.to_le_bytes());  // BI_BITFIELDS
+    hdr[34..38].copy_from_slice(&(320u32 * 240u32 * 2u32).to_le_bytes());
+    hdr[54..58].copy_from_slice(&0x0000F800u32.to_le_bytes()); // R mask
+    hdr[58..62].copy_from_slice(&0x000007E0u32.to_le_bytes()); // G mask
+    hdr[62..66].copy_from_slice(&0x0000001Fu32.to_le_bytes()); // B mask
+
+    let mut sec = [0u8; 4096];
+    sec[..SS_BMP_HDR_LEN].copy_from_slice(&hdr);
+    let mut sec_len: usize = SS_BMP_HDR_LEN;
+    let mut flash_off: u32 = 0;
+    let mut pixels: usize = 0;
+    let mut rle = [0u8; 3];
+    let mut rle_i: usize = 0;
+
+    let t_cap = Instant::now();
+    while pixels < 320 * 240 && t_cap.elapsed() < Duration::from_secs(12) {
+        let mut b = [0u8; 64];
+        if let Ok(n) = uart.read_buffered(&mut b) {
+            for &ch in &b[..n] {
+                if rle_i == 0 && ch == 0 {
+                    pixels = 320 * 240;
+                    break;
+                }
+                rle[rle_i] = ch;
+                rle_i += 1;
+                if rle_i == 3 {
+                    rle_i = 0;
+                    let cnt = rle[0] as usize;
+                    let lo = rle[1];
+                    let hi = rle[2];
+                    for _ in 0..cnt {
+                        if pixels >= 320 * 240 { break; }
+                        sec[sec_len] = lo;
+                        sec_len += 1;
+                        if sec_len == 4096 {
+                            let _ = flash.write(SS_STAGE_OFF + flash_off, &sec);
+                            flash_off += 4096;
+                            sec_len = 0;
+                        }
+                        sec[sec_len] = hi;
+                        sec_len += 1;
+                        if sec_len == 4096 {
+                            let _ = flash.write(SS_STAGE_OFF + flash_off, &sec);
+                            flash_off += 4096;
+                            sec_len = 0;
+                        }
+                        pixels += 1;
+                    }
+                }
+            }
+        }
+    }
+    if sec_len > 0 {
+        let _ = flash.write(SS_STAGE_OFF + flash_off, &sec);
+    }
+    if pixels < 320 * 240 {
+        return Err("Screenshot incomplete");
+    }
+    Ok(())
 }
 
 fn run_dmt99_ota<D: esp_hal::DriverMode>(
@@ -273,7 +420,8 @@ fn run_dmt99_ota<D: esp_hal::DriverMode>(
         pg[257] = (pc >> 8) as u8;
         for &b in pg.iter() {
             let _ = uart.write(&[b]);
-            let _ = uart.flush();
+            let t0 = Instant::now();
+            while t0.elapsed() < Duration::from_micros(240) {} // 13.8 bit süresi @ 57600 (güvenli ekstra stop bit)
         }
     };
     if synced_page0 {
@@ -283,7 +431,7 @@ fn run_dmt99_ota<D: esp_hal::DriverMode>(
     let t_xfer = Instant::now();
     let mut req_buf = [0u8; 3];
     let mut req_len: usize = 0;
-    while t_xfer.elapsed() < Duration::from_secs(75) {
+    while t_xfer.elapsed() < Duration::from_secs(120) {
         let mut b = [0u8; 16];
         if let Ok(n) = uart.read_buffered(&mut b) {
             for &ch in &b[..n] {
@@ -346,8 +494,8 @@ fn main() -> ! {
         UartConfig::default().with_baudrate(57_600),
     )
     .expect("uart1")
-    .with_tx(peripherals.GPIO1)
-    .with_rx(peripherals.GPIO0);
+    .with_tx(peripherals.GPIO0)
+    .with_rx(peripherals.GPIO1);
 
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     let sw_int = SoftwareInterruptControl::new(peripherals.SW_INTERRUPT);
@@ -515,6 +663,12 @@ fn main() -> ! {
                             req = ReqKind::Status;
                         } else if hdr.starts_with(b"GET /meter ") {
                             req = ReqKind::Meter;
+                        } else if hdr.starts_with(b"GET /screenshot.bmp") {
+                            if capture_dmt99_screenshot(&mut uart, &mut flash).is_ok() {
+                                req = ReqKind::Screenshot { sent: 0, hdr_sent: false };
+                            } else {
+                                req = ReqKind::NotFound;
+                            }
                         } else if hdr.starts_with(b"POST /ota/esp32 ") {
                             if let Some(cl) = parse_content_length(hdr) {
                                 let mut pt_buf = [0u8; PARTITION_TABLE_MAX_LEN];
@@ -714,6 +868,28 @@ fn main() -> ! {
                     let _ = sock.send_slice(resp.as_bytes());
                     sock.close();
                     req = ReqKind::None;
+                }
+                ReqKind::Screenshot { ref mut sent, ref mut hdr_sent } => {
+                    if !*hdr_sent {
+                        let mut h = String::new();
+                        let _ = write!(
+                            h,
+                            "HTTP/1.1 200 OK\r\nContent-Type: image/bmp\r\nContent-Length: {SS_BMP_TOTAL}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+                        );
+                        if sock.send_slice(h.as_bytes()).is_ok() {
+                            *hdr_sent = true;
+                        }
+                    } else if *sent < SS_BMP_TOTAL {
+                        let mut chunk = [0u8; 1024];
+                        let want = (SS_BMP_TOTAL - *sent).min(chunk.len());
+                        let _ = flash.read(SS_STAGE_OFF + (*sent as u32), &mut chunk[..want]);
+                        if let Ok(w) = sock.send_slice(&chunk[..want]) {
+                            *sent += w;
+                        }
+                    } else {
+                        sock.close();
+                        req = ReqKind::None;
+                    }
                 }
                 ReqKind::NotFound => {
                     let _ = sock.send_slice(

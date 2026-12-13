@@ -134,20 +134,20 @@ static bool packets(void) {
     }
     return fed;
 }
+static uint16_t band_px[LCD_W * BAND_H];
 static void draw(uint32_t splash_ms, bool splash) {
-    static uint16_t px[LCD_W * BAND_H];
     // 20x24 piksel ince dilimler (16 sütun x 10 bant = 640 B RAM): yalnızca değişen hane/alan LCD'ye yazılır
     enum { TILES = 16, TILE_W = LCD_W / TILES };
     static uint32_t sent[LCD_H / BAND_H][TILES];
     uint32_t t = now_ms();
     for (int y = 0; y < LCD_H; y += BAND_H) {
-        band_t b = {px, y, BAND_H};
+        band_t b = {band_px, y, BAND_H};
         if (splash) ui_splash(&u, &b, splash_ms); else ui_draw(&u, &b, t);
         int row = y / BAND_H;
         bool ch[TILES] = {0};
         for (int i = 0; i < TILES; i++) {
             uint32_t h = 2166136261u;
-            const uint16_t *p = px + i * TILE_W;
+            const uint16_t *p = band_px + i * TILE_W;
             for (int r = 0; r < BAND_H; r++, p += LCD_W)
                 for (int c = 0; c < TILE_W; c++) h = (h ^ p[c]) * 16777619u;
             if (h != sent[row][i]) { sent[row][i] = h; ch[i] = true; }
@@ -157,7 +157,7 @@ static void draw(uint32_t splash_ms, bool splash) {
             int j = i + 1;
             while (j < TILES && ch[j]) j++;
             int x0 = i * TILE_W;
-            lcd_rect(x0, y, (j - i) * TILE_W, BAND_H, px + x0, LCD_W);
+            lcd_rect(x0, y, (j - i) * TILE_W, BAND_H, band_px + x0, LCD_W);
             i = j;
         }
         poll();
@@ -270,6 +270,6 @@ int main(void) {
             if (bat != u.battery) { u.battery = bat; need_draw = true; }
         }
         if (need_draw) { need_draw = false; t_last_draw = t; draw(0, false); }
-        link_poll(&u, t);
+        link_poll(&u, t, band_px);
     }
 }

@@ -2,6 +2,7 @@
 #include "link.h"
 #include "hw.h"
 #include "io.h"
+#include "sys.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -155,7 +156,30 @@ void link_init(void) {
     link_ready = true;
 }
 
-void link_poll(const ui_t *u, uint32_t now_ms) {
+// RLE ekran görüntüsü gönderici: her bant ui_draw() ile band_px'e çizilip
+// [count(1..255), rgb565_lo, rgb565_hi] koşuları olarak 57600 baud ile akıtılır (0 B ek RAM!).
+static void send_screenshot(const ui_t *u, uint32_t now_ms, uint16_t *band_px) {
+    tx_byte_inline(0xAAu);
+    tx_byte_inline(0x53u); // 'S' ACK
+    for (int y = 0; y < LCD_H; y += BAND_H) {
+        sys_feed();
+        band_t b = {band_px, y, BAND_H};
+        ui_draw(u, &b, now_ms);
+        int total = LCD_W * BAND_H;
+        for (int i = 0; i < total; ) {
+            uint16_t px = band_px[i];
+            int run = 1;
+            while (i + run < total && run < 255 && band_px[i + run] == px) run++;
+            tx_byte_inline((uint8_t)run);
+            tx_byte_inline((uint8_t)(px & 0xFFu));
+            tx_byte_inline((uint8_t)(px >> 8));
+            i += run;
+        }
+    }
+    tx_byte_inline(0x00u); // Bitiş işareti
+}
+
+void link_poll(const ui_t *u, uint32_t now_ms, uint16_t *band_px) {
     if (!link_ready || now_ms - t_last_tx < 200u) return;
     t_last_tx = now_ms;
 
@@ -187,17 +211,21 @@ void link_poll(const ui_t *u, uint32_t now_ms) {
 
     for (int i = 0; i < 16; i++) tx_byte_inline(f[i]);
 
-    // 3 ms boyunca ESP32'den OTA başlama yanıtı bekle: [0xD9, 0x0A, size(4B LE), crc16(2B LE)]
+    // 3 ms boyunca ESP32'den komut bekle: [0xD9, CMD, arg(4B LE), crc16(2B LE)]
     uint8_t cmd[8];
     if (!rx_byte_inline(&cmd[0], 54000u) || cmd[0] != 0xD9u) return; // 3 ms
     for (int i = 1; i < 8; i++) {
         if (!rx_byte_inline(&cmd[i], 36000u)) return; // 2 ms/bayt
     }
-    if (cmd[1] != 0x0Au) return;
     uint16_t hc = 0xFFFFu;
     for (int i = 0; i < 6; i++) hc = crc16_update(hc, cmd[i]);
     uint16_t got = (uint16_t)cmd[6] | ((uint16_t)cmd[7] << 8);
     if (hc != got) return;
+    if (cmd[1] == 0x53u) { // CMD_SS: ekran görüntüsü
+        send_screenshot(u, now_ms, band_px);
+        return;
+    }
+    if (cmd[1] != 0x0Au) return;
     uint32_t sz = (uint32_t)cmd[2] | ((uint32_t)cmd[3] << 8) |
                   ((uint32_t)cmd[4] << 16) | ((uint32_t)cmd[5] << 24);
     if (sz < 1024u || sz > APP_MAX_SZ) return;

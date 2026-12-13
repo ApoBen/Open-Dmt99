@@ -67,7 +67,7 @@ void scr_info(const dc_t *d) {
     gfx_text(d->b, &d->f->m, 102, 42, "Open-DMT99", T->acc, T->bg);
     gfx_rect(d->b, 102, 48, 208, 1, T->line);
 
-    kv(d, 68, "Ver", "0.3.0");
+    kv(d, 68, "Ver", "0.4.0");
     kv(d, 89, "MCU", "CH32V303 144MHz");
     kv(d, 110, "Mem", "32K RAM / 256K");
     kv(d, 131, "LCD", "320x240 16-bit");
