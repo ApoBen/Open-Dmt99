@@ -20,6 +20,22 @@ void beep_set(bool on) {
     }
 }
 
+void beep_freq(uint32_t hz) {
+    if (hz < 40u) {
+        beep_set(false);
+        wr(TIM2 + T_ATRLR, 383);
+        wr(TIM2 + T_CH2, 345);
+        return;
+    }
+    if (hz > 8000u) hz = 8000u;
+    uint32_t arr = 1440000u / hz;
+    if (arr < 10u) arr = 10u;
+    wr(TIM2 + T_ATRLR, arr);
+    wr(TIM2 + T_CH2, (arr * 9u) / 10u);
+    wr(TIM2 + T_SWEVGR, 1);
+    beep_set(true);
+}
+
 void pwm_init(void) {
     wr(RCC_APB2, rd(RCC_APB2) | 1u << 2 | 1u << 4 | 1u << 13); // PA, PC, TIM8
     wr(RCC_APB1, rd(RCC_APB1) | 1u);                           // TIM2

@@ -10,6 +10,7 @@
 #include "link.h"
 #include "store.h"
 #include "sys.h"
+#include "../game/voltdoom.h"
 
 enum { K_AUTO = 1, K_V = 2, K_NCV = 4, K_HOLD = 8, K_A = 16, K_POWER = 32 }; // keys_raw bitleri
 enum { ID_OHM = 0x0B, ID_DIODE = 0x0E, ID_AUTO = 0x14, ID_CONT = 0x8E }; // ID_CONT: ASIC 0x0E tek-kademe hızlı süreklilik
@@ -147,10 +148,16 @@ static bool packets(void) {
     return fed;
 }
 static uint16_t band_px[LCD_W * BAND_H];
+static bool force_redraw;
 static void draw(uint32_t splash_ms, bool splash) {
     // 20x24 piksel ince dilimler (16 sütun x 10 bant = 640 B RAM): yalnızca değişen hane/alan LCD'ye yazılır
     enum { TILES = 16, TILE_W = LCD_W / TILES };
     static uint32_t sent[LCD_H / BAND_H][TILES];
+    if (force_redraw) {
+        for (int r = 0; r < LCD_H / BAND_H; r++)
+            for (int c = 0; c < TILES; c++) sent[r][c] = 0xDEADBEEFu;
+        force_redraw = false;
+    }
     uint32_t t = now_ms();
     for (int y = 0; y < LCD_H; y += BAND_H) {
         band_t b = {band_px, y, BAND_H};
@@ -236,7 +243,14 @@ int main(void) {
         if (released && (k.down & K_POWER) && held >= 1000) { store_save(&u.set); power_off(); }
         if (down) long_done = false;
         if (u.screen == SCR_MENU || u.screen == SCR_INFO) {
-            if (down && !(down & K_POWER) && ui_key(&u, menu_key(down))) {
+            if (u.screen == SCR_INFO && (down & K_HOLD)) {
+                // Bilgi (Fastfetch) ekranında HOLD: VOLT-DOOM: HIGH VOLTAGE!
+                voltdoom_run(band_px, u.set.buzzer != 0);
+                force_redraw = true;
+                u.screen = SCR_MAIN;
+                released = false;
+                need_draw = true;
+            } else if (down && !(down & K_POWER) && ui_key(&u, menu_key(down))) {
                 bl_set(u.set.brightness);
                 store_save(&u.set);
                 save_pending = false;
