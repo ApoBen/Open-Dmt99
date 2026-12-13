@@ -40,6 +40,10 @@ typedef struct {
     uint8_t rel_mode, rel_unit;   // REL'in alındığı mod ve birim
     int64_t charge_uas;           // akım modlarında işaretli yük (µA·s)
     uint32_t t_charge;            // son yük entegrasyon zamanı
+    uint8_t ahold_st;             // 0: kapalı, 1: bekliyor (armed), 2: kilitli (latched)
+    uint8_t ahold_cnt;            // kararlı ardışık örnek sayacı
+    int32_t ahold_prev4;          // önceki örnek (v4)
+    reading_t ahold_val;          // otomatik tutulan değer
 } ui_t;
 
 // MD_LIVE: RD_OK ve value > 0 ise canlı uç algılandı.
@@ -52,6 +56,8 @@ int ui_busy(const ui_t *u, uint32_t now_ms);  // kaç saniyedir ölçüyor; öl�
 bool ui_short(const ui_t *u, uint32_t now_ms);
 bool ui_hv(const ui_t *u, uint32_t now_ms);                         // yüksek voltaj uyarısı (>=60V DC / >=30V AC)
 void ui_rel_toggle(ui_t *u, uint32_t now_ms);                       // REL (bağıl ölçüm) aç/kapat
+void ui_ahold_set(ui_t *u, bool on);                                // Auto-HOLD aç/kapat
+bool ui_ahold_feed(ui_t *u, const reading_t *r);                    // yeni kilit yakalandıysa true döner
 void ui_charge_fmt(const ui_t *u, char out[12]);                    // mAh yük sayacı biçimlendirme
 void ui_value(const ui_t *u, uint32_t now_ms, char out[12]);        // "12.35", "OL", "----"
 bool ui_latched(const ui_t *u, uint32_t now_ms);                    // kapasitede eski değer soluk tutuluyor mu?

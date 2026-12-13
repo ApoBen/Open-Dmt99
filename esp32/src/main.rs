@@ -40,7 +40,47 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.3.3";
+const FW_VER: &str = "0.4.5";
+
+const INDEX_HTML: &str = r#"<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open-DMT99</title><style>
+body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.4 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
+.c{width:min(440px,92vw);background:#161b22;border:1px solid #30363d;border-radius:16px;padding:24px;box-shadow:0 12px 32px #0008}
+.top{display:flex;justify-content:space-between;align-items:center;color:#8b949e;font-size:14px}
+.mode{color:#58a6ff;font-weight:700;font-size:18px}
+.val{font:700 64px/1.1 ui-monospace,monospace;text-align:right;margin:24px 0 6px;letter-spacing:-2px}
+.unit{font:700 28px/1 ui-monospace,monospace;color:#58a6ff;text-align:right;min-height:32px}
+.hv{color:#f85149!important}
+.tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;min-height:26px}
+.tag{padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;background:#21262d;color:#c9d1d9}
+.t-warn{background:#f85149;color:#0d1117}.t-acc{background:#58a6ff;color:#0d1117}
+.ft{margin-top:18px;padding-top:12px;border-top:1px solid #21262d;display:flex;justify-content:space-between;font-size:12px;color:#8b949e}
+</style></head><body><div class="c">
+<div class="top"><span id="m" class="mode">Bağlanıyor...</span><span id="b">--%</span></div>
+<div id="v" class="val">----</div><div id="u" class="unit"></div>
+<div id="t" class="tags"></div>
+<div class="ft"><span>Open-DMT99 Wi-Fi</span><span id="rx">rx: 0</span></div>
+</div><script>
+const M=["Otomatik","DC Gerilim","AC Gerilim","DC Akım","AC Akım","Direnç","Süreklilik","Diyot","Kapasite","Frekans","Doluluk","Sıcaklık","NCV","Canlı Uç"];
+const U=["","V","mV","A","mA","µA","Ω","kΩ","MΩ","nF","µF","mF","Hz","kHz","MHz","%","°C","°F"];
+function fmt(v,d){let s=Math.abs(v).toString().padStart(d+1,'0');if(d>0)s=s.slice(0,-d)+'.'+s.slice(-d);return(v<0?'-':'')+s}
+async function poll(){try{let r=await fetch('/meter'),j=await r.json();
+document.getElementById('m').textContent=M[j.mode]||'Mod '+j.mode;
+document.getElementById('b').textContent='Pil %'+j.battery;
+document.getElementById('rx').textContent='rx: '+j.rx_count;
+let ve=document.getElementById('v'),ue=document.getElementById('u');
+if(j.st===1){ve.textContent=fmt(j.value,j.decimals);ue.textContent=U[j.unit]||''}
+else if(j.st===2){ve.textContent='OL';ue.textContent=U[j.unit]||''}
+else{ve.textContent='----';ue.textContent=''}
+let hv=(j.flags&4)!=0,sh=(j.flags&8)!=0;
+ve.className='val'+(hv||sh?' hv':'');ue.className='unit'+(hv?' hv':'');
+let tg=[];if(j.flags&1)tg.push('<span class="tag">HOLD</span>');
+if(j.flags&2)tg.push('<span class="tag t-acc">REL</span>');
+if(hv)tg.push('<span class="tag t-warn">HV!</span>');
+if(sh)tg.push('<span class="tag t-warn">KISA DEVRE</span>');
+document.getElementById('t').innerHTML=tg.join('');
+}catch(e){}}
+setInterval(poll,250);poll();
+</script></body></html>"#;
 
 // ESP32 spiffs bölümü (0x290000, 1.37 MB) DMT-99 OTA ön-belleği olarak kullanılır.
 const DMT_STAGE_OFF: u32 = 0x290000;
@@ -107,6 +147,7 @@ struct MeterState {
 
 enum ReqKind {
     None,
+    Index,
     Status,
     Meter,
     EspOta { total: usize, written: usize },
@@ -119,51 +160,6 @@ fn run_dmt99_ota<D: esp_hal::DriverMode>(
     flash: &mut FlashStorage<'_>,
     total_size: usize,
 ) -> Result<(), &'static str> {
-    // 0. Eski telemetri baytlarını FIFO'dan boşalt ki taze çerçevenin 3 ms RX penceresini tam yakalayalım
-    let mut drain = [0u8; 64];
-    while let Ok(n) = uart.read_buffered(&mut drain) {
-        if n == 0 {
-            break;
-        }
-    }
-
-    // 1. DMT-99'dan bir sonraki TAZE 16-bayt telemetri çerçevesini bekle (en çok 3 sn)
-    let start = Instant::now();
-    let mut rx = [0u8; 32];
-    let mut len: usize = 0;
-    let mut got_sync = false;
-    while start.elapsed() < Duration::from_secs(3) {
-        let mut b = [0u8; 16];
-        if let Ok(n) = uart.read_buffered(&mut b) {
-            for &ch in &b[..n] {
-                if len == 0 && ch != 0xD9 {
-                    continue;
-                }
-                if len == 1 && ch != 0x54 {
-                    len = if ch == 0xD9 { 1 } else { 0 };
-                    continue;
-                }
-                rx[len] = ch;
-                len += 1;
-                if len == 16 {
-                    let want = u16::from_le_bytes([rx[14], rx[15]]);
-                    if crc16(&rx[..14]) == want {
-                        got_sync = true;
-                        break;
-                    }
-                    len = 0;
-                }
-            }
-        }
-        if got_sync {
-            break;
-        }
-    }
-    if !got_sync {
-        return Err("No telemetry from DMT-99 (is app running?)");
-    }
-
-    // 2. Hemen CMD_OTA gönder: [0xD9, 0x0A, size(4B LE), crc16(2B LE)]
     let sz = total_size as u32;
     let mut cmd = [0u8; 8];
     cmd[0] = 0xD9;
@@ -171,31 +167,123 @@ fn run_dmt99_ota<D: esp_hal::DriverMode>(
     cmd[2..6].copy_from_slice(&sz.to_le_bytes());
     let hc = crc16(&cmd[..6]);
     cmd[6..8].copy_from_slice(&hc.to_le_bytes());
-    let _ = uart.write(&cmd);
 
-    // 3. DMT-99'dan 0xAA (READY) bekle (en çok 1 sn)
-    let t_rdy = Instant::now();
-    let mut ready = false;
-    while t_rdy.elapsed() < Duration::from_secs(1) {
-        let mut b = [0u8; 8];
-        if let Ok(n) = uart.read_buffered(&mut b) {
-            if b[..n].contains(&0xAA) {
-                ready = true;
+    // 5 denemeye kadar taze telemetri penceresini yakalayıp CMD_OTA gönder;
+    // eğer DMT-99 zaten ota_run_ram() içindeyse (0x52 'R' gönderiyorsa) doğrudan sayfa aktarımına geç!
+    let mut synced_page0 = false;
+    let mut already_in_ota = false;
+    for _attempt in 0..5 {
+        let mut drain = [0u8; 64];
+        while let Ok(n) = uart.read_buffered(&mut drain) {
+            if n == 0 {
                 break;
             }
         }
+
+        let start = Instant::now();
+        let mut rx = [0u8; 16];
+        let mut len: usize = 0;
+        let mut got_sync = false;
+        let mut r_hits: u8 = 0;
+        while start.elapsed() < Duration::from_secs(2) {
+            let mut b = [0u8; 16];
+            if let Ok(n) = uart.read_buffered(&mut b) {
+                for &ch in &b[..n] {
+                    if ch == 0x52 && len == 0 {
+                        r_hits += 1;
+                        if r_hits >= 2 {
+                            already_in_ota = true;
+                            break;
+                        }
+                    }
+                    if len == 0 && ch != 0xD9 {
+                        continue;
+                    }
+                    if len == 1 && ch != 0x54 {
+                        len = if ch == 0xD9 { 1 } else { 0 };
+                        continue;
+                    }
+                    rx[len] = ch;
+                    len += 1;
+                    if len == 16 {
+                        let want = u16::from_le_bytes([rx[14], rx[15]]);
+                        if crc16(&rx[..14]) == want {
+                            got_sync = true;
+                            break;
+                        }
+                        len = 0;
+                    }
+                }
+            }
+            if got_sync || already_in_ota {
+                break;
+            }
+        }
+        if already_in_ota {
+            break;
+        }
+        if !got_sync {
+            return Err("No telemetry from DMT-99");
+        }
+
+        let _ = uart.write(&cmd);
+        let _ = uart.flush();
+
+        // 80 ms içinde [0xAA, 0x52, 0x00, 0x00] bekle
+        let t_rdy = Instant::now();
+        let mut ack = [0u8; 4];
+        let mut alen: usize = 0;
+        while t_rdy.elapsed() < Duration::from_millis(80) {
+            let mut b = [0u8; 16];
+            if let Ok(n) = uart.read_buffered(&mut b) {
+                for &ch in &b[..n] {
+                    let want = [0xAA, 0x52, 0x00, 0x00][alen];
+                    if ch == want {
+                        ack[alen] = ch;
+                        alen += 1;
+                        if alen == 4 {
+                            synced_page0 = true;
+                            break;
+                        }
+                    } else {
+                        alen = if ch == 0xAA { 1 } else { 0 };
+                    }
+                }
+            }
+            if synced_page0 {
+                break;
+            }
+        }
+        if synced_page0 {
+            break;
+        }
     }
-    if !ready {
-        return Err("DMT-99 did not ACK OTA start");
+    if !synced_page0 && !already_in_ota {
+        return Err("DMT-99 did not ACK OTA start after 5 tries");
     }
 
-    // 4. Sayfa isteklerini ('R', p_lo, p_hi) yanıtla; 0x55 (DONE) gelince bitir
+    // Sayfa gönderici
+    let mut pg = [0xFFu8; 258];
+    let send_page = |uart: &mut Uart<'_, D>, flash: &mut FlashStorage<'_>, page: u32, pg: &mut [u8; 258]| {
+        let off = page * 256;
+        pg[..256].fill(0xFF);
+        let _ = flash.read(DMT_STAGE_OFF + off, &mut pg[..256]);
+        let pc = crc16(&pg[..256]);
+        pg[256] = (pc & 0xFF) as u8;
+        pg[257] = (pc >> 8) as u8;
+        for &b in pg.iter() {
+            let _ = uart.write(&[b]);
+            let _ = uart.flush();
+        }
+    };
+    if synced_page0 {
+        send_page(uart, flash, 0, &mut pg);
+    }
+
     let t_xfer = Instant::now();
     let mut req_buf = [0u8; 3];
     let mut req_len: usize = 0;
-    let mut pg = [0xFFu8; 258];
-
-    while t_xfer.elapsed() < Duration::from_secs(60) {
+    while t_xfer.elapsed() < Duration::from_secs(75) {
         let mut b = [0u8; 16];
         if let Ok(n) = uart.read_buffered(&mut b) {
             for &ch in &b[..n] {
@@ -213,18 +301,7 @@ fn run_dmt99_ota<D: esp_hal::DriverMode>(
                     if req_len == 3 {
                         req_len = 0;
                         let page = u16::from_le_bytes([req_buf[1], req_buf[2]]) as u32;
-                        let off = page * 256;
-                        pg[..256].fill(0xFF);
-                        let _ = flash.read(DMT_STAGE_OFF + off, &mut pg[..256]);
-                        let pc = crc16(&pg[..256]);
-                        pg[256] = (pc & 0xFF) as u8;
-                        pg[257] = (pc >> 8) as u8;
-                        let mut sent = 0;
-                        while sent < 258 {
-                            if let Ok(w) = uart.write(&pg[sent..]) {
-                                sent += w;
-                            }
-                        }
+                        send_page(uart, flash, page, &mut pg);
                     }
                 }
             }
@@ -263,7 +340,7 @@ fn main() -> ! {
     // İlk 3 sn GPIO0/GPIO1 serbest & Wi-Fi kapalı: DMT-99 pilde açılış + LCD + ASIC'i güvenle tamamlasın.
     delay_ms(3000);
 
-    // Pin testi (v0.3.1): GPIO1 = TX -> PA13 RX, GPIO0 = RX <- PA14 TX, 57600 baud
+    // 8N1 (RX 8N1 uyumlu; TX send_page içinde bayt-bayt flush ile ekstra stop-bit nefes payı bırakır)
     let mut uart = Uart::new(
         peripherals.UART1,
         UartConfig::default().with_baudrate(57_600),
@@ -310,7 +387,7 @@ fn main() -> ! {
     let dhcp_handle = sockets.add(dhcpv4::Socket::new());
 
     let mut tcp_rx_buf = [0u8; 8192];
-    let mut tcp_tx_buf = [0u8; 1024];
+    let mut tcp_tx_buf = [0u8; 4096];
     let tcp_handle = sockets.add(tcp::Socket::new(
         tcp::SocketBuffer::new(&mut tcp_rx_buf[..]),
         tcp::SocketBuffer::new(&mut tcp_tx_buf[..]),
@@ -332,7 +409,8 @@ fn main() -> ! {
     let mut u_rx = [0u8; 16];
     let mut u_len: usize = 0;
     let mut raw_rx: u32 = 0;
-    let mut last_b: u8 = 0;
+    let mut raw_ring = [0u8; 12];
+    let mut raw_pos: usize = 0;
 
     loop {
         if let Some(t) = reboot_at {
@@ -346,8 +424,9 @@ fn main() -> ! {
         let mut ub = [0u8; 32];
         if let Ok(n) = uart.read_buffered(&mut ub) {
             raw_rx = raw_rx.wrapping_add(n as u32);
-            if n > 0 { last_b = ub[n - 1]; }
             for &ch in &ub[..n] {
+                raw_ring[raw_pos] = ch;
+                raw_pos = (raw_pos + 1) % 12;
                 if u_len == 0 && ch != 0xD9 {
                     continue;
                 }
@@ -430,7 +509,9 @@ fn main() -> ! {
                         let already_in_hdr = hdr_len - body_start;
                         let hdr = &hdr_buf[..end];
 
-                        if hdr.starts_with(b"GET / ") || hdr.starts_with(b"GET /status ") {
+                        if hdr.starts_with(b"GET / ") {
+                            req = ReqKind::Index;
+                        } else if hdr.starts_with(b"GET /status ") {
                             req = ReqKind::Status;
                         } else if hdr.starts_with(b"GET /meter ") {
                             req = ReqKind::Meter;
@@ -584,18 +665,33 @@ fn main() -> ! {
 
         if sock.can_send() {
             match req {
+                ReqKind::Index => {
+                    let _ = sock.send_slice(
+                        b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n",
+                    );
+                    let _ = sock.send_slice(INDEX_HTML.as_bytes());
+                    sock.close();
+                    req = ReqKind::None;
+                }
                 ReqKind::Status => {
                     let mut resp = String::new();
                     let up = Instant::now().duration_since_epoch().as_secs();
+                    let mut stg = [0u8; 4];
+                    let _ = flash.read(DMT_STAGE_OFF, &mut stg);
+                    let mut hx = String::new();
+                    for i in 0..12 {
+                        let _ = write!(hx, "{:02x}", raw_ring[(raw_pos + i) % 12]);
+                    }
                     let _ = write!(
                         resp,
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{{\"device\":\"open-dmt99-esp32\",\"ver\":\"{FW_VER}\",\"slot\":\"{active_slot}\",\"ip\":\"{}.{}.{}.{}\",\"uptime_s\":{up},\"dmt_rx\":{},\"raw_rx\":{},\"last_b\":{last_b}}}\n",
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{{\"device\":\"open-dmt99-esp32\",\"ver\":\"{FW_VER}\",\"slot\":\"{active_slot}\",\"ip\":\"{}.{}.{}.{}\",\"uptime_s\":{up},\"dmt_rx\":{},\"raw_rx\":{},\"stage0\":\"{:02x}{:02x}{:02x}{:02x}\",\"rx_hex\":\"{hx}\"}}\n",
                         ip_addr.octets()[0],
                         ip_addr.octets()[1],
                         ip_addr.octets()[2],
                         ip_addr.octets()[3],
                         meter.rx_count,
                         raw_rx,
+                        stg[0], stg[1], stg[2], stg[3],
                     );
                     let _ = sock.send_slice(resp.as_bytes());
                     sock.close();

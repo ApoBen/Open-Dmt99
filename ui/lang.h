@@ -26,6 +26,7 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(LIVE_OFF, "Algılanmadı", "Not detected") \
     X(OPEN_FW, "Açık kaynaklı yazılım", "Open source firmware") \
     X(HOLD, "Tutuluyor", "Hold") \
+    X(AHOLD, "Oto-Tut", "Auto-Hold") \
     X(REL, "REL", "REL") \
     X(HV, "HV!", "HV!") \
     X(MAH, "mAh", "mAh") \

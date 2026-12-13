@@ -113,5 +113,20 @@ int main(void) {
     feed(rd(1000, 3, MD_ADC, UN_A), 4000);
     feed(rd(1000, 3, MD_ADC, UN_A), 4600);
     ui_charge_fmt(&u, t); assert(!strcmp(t, "1.00"));
+
+    // Auto-HOLD: 3 kararlı örnekte kilitler, prob çekilince (OL/bayat) kilitli değeri tutar
+    ui_init(&u, &s);
+    ui_ahold_set(&u, true); assert(u.ahold_st == 1);
+    reading_t r5 = rd(500, 2, MD_VDC, UN_V); // 5.00 V
+    feed(r5, 4900);
+    assert(!ui_ahold_feed(&u, &r5));
+    assert(!ui_ahold_feed(&u, &r5));
+    assert(ui_ahold_feed(&u, &r5) && u.ahold_st == 2); // 3. kararlı örnekte kilitlendi
+    assert(!ui_ahold_feed(&u, &r5)); // aynı değerde tekrar biplemez
+    ol.mode = MD_VDC; feed(ol, 5000); val(5000, "5.00"); // prob çekilince 5.00 V tutulur
+    reading_t r12 = rd(1200, 2, MD_VDC, UN_V); // 12.00 V yeni ölçüm
+    assert(!ui_ahold_feed(&u, &r12) && !ui_ahold_feed(&u, &r12) && ui_ahold_feed(&u, &r12));
+    val(5500, "12.00");
+    ui_ahold_set(&u, false); assert(u.ahold_st == 0);
     puts("test_state OK");
 }

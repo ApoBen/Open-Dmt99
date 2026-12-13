@@ -70,6 +70,7 @@ static void request(uint8_t next) {
     u.rel_on = false;
     u.charge_uas = 0;
     u.t_charge = 0;
+    ui_ahold_set(&u, false);
     uart_command(wire_id(id));
 }
 static uint8_t next_of(const uint8_t *ids, int n) {
@@ -122,6 +123,7 @@ static bool packets(void) {
         reading_t filt;
         if (!smart_feed(&sm, &r, now_ms(), &filt)) continue;
         if (!hold) { last = filt; have_last = true; }
+        if (ui_ahold_feed(&u, &filt)) { pattern = BEEP_KEY; t_beep = now_ms(); }
         last.hold = hold;
         ui_feed(&u, &last, now_ms());
         fed = true;
@@ -207,6 +209,7 @@ int main(void) {
             // Adaptif yenileme: değer/mod/istatistik birebir aynıysa (boşta veya sabit ölçüm) ekranı hiç çizme
             uint32_t fp = (uint32_t)u.r.value ^ ((uint32_t)u.r.st << 24) ^ ((uint32_t)u.r.mode << 16)
                 ^ ((uint32_t)u.r.unit << 8) ^ ((uint32_t)u.r.decimals << 4) ^ (uint32_t)(u.rel_on << 1)
+                ^ ((uint32_t)u.ahold_st << 2) ^ (uint32_t)u.ahold_val.value
                 ^ (uint32_t)u.min4 ^ (uint32_t)u.max4 ^ (uint32_t)(u.charge_uas >> 12) ^ (uint32_t)u.nhist;
             if (fp != prev_fp) {
                 // Küçük LSB salınımında FPS'i yumuşat (~6.5 Hz), kritik değişimlerde anında çiz
@@ -232,7 +235,13 @@ int main(void) {
             if (down & K_A) request(next_of(a_ids, sizeof a_ids));
             if (down & K_NCV) request(next_of(n_ids, sizeof n_ids));
             if ((k.down & K_HOLD) && held >= 500 && !long_done) { long_done = true; ui_rel_toggle(&u, t); need_draw = true; }
-            if ((up & K_HOLD) && !long_done && have_last) { hold = !hold; need_draw = true; }
+            if ((up & K_HOLD) && !long_done) {
+                // Kısa basma döngüsü: Kapalı -> Manuel HOLD -> Oto-Tut (Auto-HOLD) -> Kapalı
+                if (!hold && !u.ahold_st && have_last) { hold = true; }
+                else if (hold) { hold = false; ui_ahold_set(&u, true); }
+                else { hold = false; ui_ahold_set(&u, false); }
+                need_draw = true;
+            }
             if ((k.down & K_AUTO) && held >= 600 && !long_done) { long_done = true; ui_key(&u, KEY_OK); need_draw = true; }
             if ((up & K_AUTO) && !long_done) request(ID_AUTO);
         }

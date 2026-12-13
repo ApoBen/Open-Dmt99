@@ -63,7 +63,10 @@ void ui_feed(ui_t *u, const reading_t *r, uint32_t now) {
     bool busy = r->st == RD_BUSY && (u->r.st != RD_BUSY || r->mode != u->r.mode || stale(u, now));
     if (chg) {
         u->n = 0; u->sum4 = 0; u->min4 = u->max4 = 0; u->nhist = 0;
-        if (!u->have || r->mode != u->r.mode) { u->charge_uas = 0; u->t_charge = 0; }
+        if (!u->have || r->mode != u->r.mode) {
+            u->charge_uas = 0; u->t_charge = 0;
+            if (u->ahold_st) { u->ahold_st = 1; u->ahold_cnt = 0; }
+        }
         if (u->rel_on && (r->mode != u->rel_mode || r->unit != u->rel_unit)) u->rel_on = false;
     }
     if (r->mode != MD_CAP || r->st == RD_BUSY) u->have_cap_hold = false;
@@ -194,6 +197,45 @@ void ui_rel_toggle(ui_t *u, uint32_t now) {
     u->n = 0; u->sum4 = 0; u->min4 = u->max4 = 0; u->nhist = 0;
 }
 
+void ui_ahold_set(ui_t *u, bool on) {
+    u->ahold_st = on ? 1 : 0;
+    u->ahold_cnt = 0;
+}
+
+bool ui_ahold_feed(ui_t *u, const reading_t *r) {
+    if (!u->ahold_st) return false;
+    if (r->st != RD_OK) { u->ahold_cnt = 0; return false; }
+    int32_t v4 = (int32_t)to4(r);
+    int32_t a = v4 < 0 ? -v4 : v4;
+    // Çok küçük / sıfıra yakın değerleri (boşta prob) kilitleme (en az 50 sayım = 0.0050)
+    if (a < 50) { u->ahold_cnt = 0; return false; }
+    if (u->ahold_cnt == 0) {
+        u->ahold_prev4 = v4;
+        u->ahold_cnt = 1;
+        return false;
+    }
+    int32_t diff = v4 > u->ahold_prev4 ? v4 - u->ahold_prev4 : u->ahold_prev4 - v4;
+    int32_t tol = a / 100; // %1 veya en az 50 (0.005)
+    if (tol < 50) tol = 50;
+    if (diff <= tol) {
+        u->ahold_prev4 = v4;
+        if (u->ahold_cnt < 3) u->ahold_cnt++;
+        if (u->ahold_cnt == 3) {
+            bool changed = u->ahold_st != 2 || u->ahold_val.mode != r->mode ||
+                           u->ahold_val.unit != r->unit ||
+                           (to4(&u->ahold_val) > v4 ? to4(&u->ahold_val) - v4 : v4 - to4(&u->ahold_val)) > tol;
+            u->ahold_val = *r;
+            u->ahold_st = 2;
+            u->ahold_cnt = 4; // aynı değerde tekrar tekrar biplemesin
+            return changed;
+        }
+    } else {
+        u->ahold_prev4 = v4;
+        u->ahold_cnt = 1;
+    }
+    return false;
+}
+
 void ui_charge_fmt(const ui_t *u, char out[12]) {
     // charge_uas (µA·s) -> mAh * 10000 (v4 biçimi: 1 mAh = 3,600,000 µA·s)
     int64_t v4 = (u->charge_uas * 10) / 3600; // 1 mAh -> 10000
@@ -203,6 +245,12 @@ void ui_charge_fmt(const ui_t *u, char out[12]) {
 }
 
 void ui_value(const ui_t *u, uint32_t now, char out[12]) {
+    if (u->ahold_st == 2) {
+        int64_t v4 = to4(&u->ahold_val);
+        if (u->rel_on && u->ahold_val.mode == u->rel_mode && u->ahold_val.unit == u->rel_unit) v4 -= u->rel_base4;
+        fmt(v4, u->ahold_val.decimals, out);
+        return;
+    }
     if (stale(u, now) || u->r.st == RD_BUSY) strcpy(out, "----");
     else if (u->r.st == RD_OL) strcpy(out, "OL");
     else {

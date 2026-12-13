@@ -34,7 +34,7 @@ void dr_value(const dc_t *d, const font_t *f, int base, int right) {
     bool hv = !lat && ui_hv(d->u, d->now);
     if (lat) ui_latched_fmt(d->u, buf);
     else ui_value(d->u, d->now, buf);
-    const char *unit = lat ? ui_unit(d->u->cap_hold.unit) : (d->u->have ? ui_unit(d->u->r.unit) : "");
+    const char *unit = lat ? ui_unit(d->u->cap_hold.unit) : d->u->ahold_st == 2 ? ui_unit(d->u->ahold_val.unit) : (d->u->have ? ui_unit(d->u->r.unit) : "");
     uint16_t fg = lat ? d->t->dim : hv ? d->t->warn : d->t->fg;
     uint16_t ufg = lat ? d->t->dim : hv ? d->t->warn : d->t->acc;
     if (*unit) {
@@ -51,8 +51,8 @@ void dr_head(const dc_t *d, int x, int base, int bat_y, uint16_t bg) {
     if (have) {
         if (r->mode == MD_VAC || r->mode == MD_AAC) gfx_text(d->b, &d->f->s, e + 8, base, S(STR_TRMS), d->t->dim, bg);
         bool hv = ui_hv(d->u, d->now);
-        int id = hv ? STR_HV : d->u->rel_on ? STR_REL : r->hold ? STR_HOLD : r->automode ? STR_MODE_AUTO : r->autorange ? STR_AUTORANGE : STR_MANUAL;
-        uint16_t stc = hv ? d->t->warn : d->u->rel_on ? d->t->acc : d->t->dim;
+        int id = hv ? STR_HV : d->u->ahold_st ? STR_AHOLD : d->u->rel_on ? STR_REL : r->hold ? STR_HOLD : r->automode ? STR_MODE_AUTO : r->autorange ? STR_AUTORANGE : STR_MANUAL;
+        uint16_t stc = hv ? d->t->warn : (d->u->ahold_st || d->u->rel_on) ? d->t->acc : d->t->dim;
         dr_right(d, &d->f->s, 272, base, S(id), stc, bg);
     }
     dr_battery(d, 284, bat_y);

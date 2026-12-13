@@ -59,12 +59,13 @@ void scr_list(const dc_t *d) {
     // Sağ üst: durum etiketi + pil
     bool hv = ui_hv(u, d->now);
     int st_id = hv ? STR_HV
+        : u->ahold_st ? STR_AHOLD
         : u->rel_on ? STR_REL
         : u->r.hold ? STR_HOLD
         : u->r.automode ? STR_AUTORANGE
         : (u->r.mode == MD_VAC || u->r.mode == MD_AAC) ? STR_TRMS
         : u->r.autorange ? STR_AUTORANGE : STR_MANUAL;
-    uint16_t stc = hv ? T->warn : u->rel_on ? T->acc : T->dim;
+    uint16_t stc = hv ? T->warn : (u->ahold_st || u->rel_on) ? T->acc : T->dim;
     gfx_text(d->b, &F->s, side_w + 12, 25, S(st_id), stc, T->bg);
     dr_battery(d, 284, 14);
 
@@ -73,7 +74,7 @@ void scr_list(const dc_t *d) {
     bool lat = ui_latched(u, d->now);
     if (lat) ui_latched_fmt(u, buf);
     else ui_value(u, d->now, buf);
-    const char *unit = lat ? ui_unit(u->cap_hold.unit) : (u->have ? ui_unit(u->r.unit) : "");
+    const char *unit = lat ? ui_unit(u->cap_hold.unit) : u->ahold_st == 2 ? ui_unit(u->ahold_val.unit) : (u->have ? ui_unit(u->r.unit) : "");
     uint16_t vfg = lat ? T->dim : hv ? T->warn : T->fg;
     uint16_t ufg = lat ? T->dim : hv ? T->warn : T->acc;
     dr_right(d, &F->xl, 308, 122, buf, vfg, T->bg);

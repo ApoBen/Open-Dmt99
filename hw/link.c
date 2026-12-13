@@ -99,25 +99,38 @@ static __attribute__((noinline, section(".ramfunc"))) void ota_run_ram(uint32_t 
             continue;
         }
 
-        // 256 bayt hızlı Flash sil + yaz (0x08006400 + p*256)
+        // 4 KB standart silme (sayfa 4 KB sınırındaysa) + 16-bit standart PG (hw/store.c ile %100 kanıtlı)
         uint32_t addr = APP_BASE + p * 256u;
         if (FL_CTLR & 0x80u) { FL_KEYR = 0x45670123u; FL_KEYR = 0xCDEF89ABu; }
-        if (FL_CTLR & 0x8000u) { FL_MODEKEYR = 0x45670123u; FL_MODEKEYR = 0xCDEF89ABu; }
-        FL_STATR = 0x34u;
-        FL_CTLR = 1u << 17; // FTER
-        FL_ADDR = addr;
-        FL_CTLR = (1u << 17) | (1u << 6); // FTER | STRT
         for (uint32_t w = 0; w < 400000u && (FL_STATR & 1u); w++) {}
-        FL_CTLR = 1u << 16; // FTPG
-        for (uint32_t i = 0; i < 256u; i += 4u) {
-            uint32_t word = (uint32_t)pg[i] | ((uint32_t)pg[i+1] << 8) |
-                            ((uint32_t)pg[i+2] << 16) | ((uint32_t)pg[i+3] << 24);
-            *(volatile uint32_t *)(addr + i) = word;
-            for (uint32_t w = 0; w < 400000u && (FL_STATR & 2u); w++) {}
+        if (p == 0u || (addr & 0xFFFu) == 0u) {
+            FL_STATR = 0x34u;
+            FL_CTLR = 2u; // PER (4 KB page erase; boot.bin 0x08002300'de biter, 0x08006000 güvenlidir)
+            FL_ADDR = addr & ~0xFFFu;
+            FL_CTLR = 2u | 0x40u; // PER | STRT
+            for (uint32_t w = 0; w < 800000u && (FL_STATR & 1u); w++) {}
+            FL_CTLR = 0u;
+            FL_STATR = 0x20u;
         }
-        FL_CTLR = (1u << 16) | (1u << 21); // PG_STRT
-        for (uint32_t w = 0; w < 400000u && (FL_STATR & 1u); w++) {}
+        FL_STATR = 0x34u;
+        FL_CTLR = 1u; // PG (16-bit halfword program)
+        for (uint32_t i = 0; i < 256u; i += 2u) {
+            uint16_t hw = (uint16_t)pg[i] | ((uint16_t)pg[i + 1u] << 8);
+            *(volatile uint16_t *)(addr + i) = hw;
+            for (uint32_t w = 0; w < 400000u && (FL_STATR & 1u); w++) {}
+        }
         FL_CTLR = 0u;
+        FL_STATR = 0x20u;
+
+        // Yazılan 256 baytı Flash'tan geri okuyup doğrula
+        bool v_ok = true;
+        for (uint32_t i = 0; i < 256u; i++) {
+            if (*(volatile uint8_t *)(addr + i) != pg[i]) { v_ok = false; break; }
+        }
+        if (!v_ok) {
+            tx_byte_inline(0xEEu);
+            continue;
+        }
 
         p++;
     }
