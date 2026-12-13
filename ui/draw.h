@@ -17,8 +17,10 @@ void dr_value(const dc_t *d, const font_t *f, int base, int right);      // büy
 void dr_head(const dc_t *d, int x, int base, int bat_y, uint16_t bg);    // başlık, etkin değer, durum, pil
 // scr_*.c: zemin önceden t->bg ile boyanmıştır
 void scr_main(const dc_t *d);
+void scr_list(const dc_t *d);
 void scr_live(const dc_t *d);
 void scr_graph(const dc_t *d);
 void scr_menu(const dc_t *d);
 void scr_charge(const dc_t *d);
+void scr_info(const dc_t *d);
 #endif

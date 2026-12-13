@@ -35,11 +35,16 @@ void scr_main(const dc_t *d) {
         return;
     }
     gfx_rect(d->b, 14, 184, 292, 1, T->line);
-    static const int ids[3] = {STR_MIN, STR_AVG, STR_MAX};
+    bool is_curr = u->r.mode == MD_ADC || u->r.mode == MD_AAC;
+    int ids[3] = {STR_MIN, is_curr ? STR_MAH : STR_AVG, STR_MAX};
     for (int i = 0; i < 3; i++) {
-        int32_t s = i == 0 ? u->min4 : i == 1 ? (u->n ? (int32_t)(u->sum4 / (int64_t)u->n) : 0) : u->max4;
         strcpy(v, "--");
-        if (u->n) ui_fmt4(s, u->r.decimals, v);
+        if (i == 1 && is_curr) {
+            ui_charge_fmt(u, v);
+        } else if (u->n) {
+            int32_t s = i == 0 ? u->min4 : i == 1 ? (int32_t)(u->sum4 / (int64_t)u->n) : u->max4;
+            ui_fmt4(s, u->r.decimals, v);
+        }
         gfx_text(d->b, &F->s, 14 + 104 * i, 204, S(ids[i]), T->dim, T->bg);
         gfx_text(d->b, &F->m, 14 + 104 * i, 226, v, T->fg, T->bg);
     }

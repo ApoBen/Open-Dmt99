@@ -8,6 +8,7 @@ void delay_ms(uint32_t ms); // start.c'de
 // lcd.c
 void lcd_init(void);
 void lcd_band(const band_t *b);
+void lcd_rect(int x, int y, int w, int h, const uint16_t *px, int stride);
 // pwm.c
 void pwm_init(void);          // parlaklık 0, ses kapalı
 void bl_set(int percent);     // ekran parlaklığı, 0..100'e sınırlanır

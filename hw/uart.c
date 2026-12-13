@@ -2,7 +2,7 @@
 #include "hw.h"
 #include "io.h"
 
-static uint8_t rx[13], n, bad;                // alınan paket (yalnız kesme)
+static uint8_t rx[13], n, bad, emitted;       // alınan paket (yalnız kesme)
 static volatile uint8_t ready[13], rlen;      // hazır paket
 static volatile uint32_t seq;                 // her yazımda iki artar
 static uint32_t seen;                         // ana döngünün gördüğü seq
@@ -21,11 +21,19 @@ void uart_isr(void) {
         uint8_t b = (uint8_t)rd(USART1 + U_DATAR);
         if (n < 13) rx[n++] = b;
         else bad = 1;                  // 13 bayttan uzun
+        // 0x5A 0xA5 ölçüm paketi 12 baytta tamamdır: 13. baytı ve IDLE'ı beklemeden hemen yayınla
+        if (!bad && !emitted && n == 12 && rx[0] == 0x5A && rx[1] == 0xA5) {
+            seq++;
+            for (uint8_t i = 0; i < 12; i++) ready[i] = rx[i];
+            rlen = 12;
+            seq++;
+            emitted = 1;
+        }
     } else if (s & 0x18) {
         (void)rd(USART1 + U_DATAR);    // IDLE / taşma bayrağını temizle
     }
     if (s & 0x10) {                    // IDLE: paket sonu
-        if (n && !bad) {
+        if (n && !bad && !emitted) {
             seq++;
             for (uint8_t i = 0; i < n; i++) ready[i] = rx[i];
             rlen = n;
@@ -33,6 +41,7 @@ void uart_isr(void) {
         }
         n = 0;
         bad = 0;
+        emitted = 0;
     }
 }
 

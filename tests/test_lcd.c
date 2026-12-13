@@ -24,5 +24,15 @@ int main(void) {
     assert(nlcd == 11 + 320 * 24 && !memcmp(lcd, w2, sizeof w2));
     for (int i = 0; i < 320 * 24; i++) assert(lcd[11 + i] == (D | px[i]));
     assert(R(PC + OUTDR) & 1u << 4);
+    // lcd_rect: kısmi dikdörtgen pencere + stride ile piksel akışı
+    nlcd = 0; lcd_rect(240, 48, 80, 10, px + 240, 320);
+    static const uint32_t w3[] = {0x2A, D|0, D|240, D|1, D|0x3F, 0x2B, D|0, D|48, D|0, D|57, 0x2C};
+    assert(nlcd == 11 + 80 * 10 && !memcmp(lcd, w3, sizeof w3));
+    for (int r = 0; r < 10; r++)
+        for (int c = 0; c < 80; c++)
+            assert(lcd[11 + r * 80 + c] == (D | px[r * 320 + 240 + c]));
+    assert(R(PC + OUTDR) & 1u << 4);
+    nlcd = 0; lcd_rect(0, 0, 0, 10, px, 320); lcd_rect(0, 0, 10, 0, px, 320);
+    assert(nlcd == 0);
     puts("test_lcd OK");
 }

@@ -70,5 +70,10 @@ int main(void) {
     for (int i = 0; i < 60; i++) u.hist[i] = i & 1 ? 99990000 : -99990000;
     a = shot(24); for (int y = 124; y < 144; y++) for (int x = 60; x < 230; x++) assert(a[y * LCD_W + x] != themes[0].acc); free(a);
     u.nhist = 1; free(shot(24)); u.nhist = 0; free(shot(24));
+    // B: Mod listeli ekran (sol kenar çubuğu vurgulu, bant uyumlu)
+    settings_default(&s); s.view = VIEW_LIST; ui_init(&u, &s); u.battery = 82;
+    r = (reading_t){RD_OK, 1235, 2, MD_VDC, UN_V, true, false, true}; ui_feed(&u, &r, 900);
+    assert(same(shot(24), shot(240)));
+    a = shot(24); assert(PX(4, 4) == themes[0].acc && PX(4, 50) == themes[0].pan && PX(100, 4) == themes[0].bg); free(a);
     puts("test_draw OK");
 }

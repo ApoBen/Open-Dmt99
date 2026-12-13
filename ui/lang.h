@@ -11,7 +11,7 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(MODE_AAC, "AC Akım", "AC Current") \
     X(MODE_RES, "Direnç", "Resistance") \
     X(MODE_CONT, "Süreklilik", "Continuity") \
-    X(MODE_DIODE, "Diyot / Süreklilik", "Diode / Continuity") \
+    X(MODE_DIODE, "Diyot", "Diode") \
     X(MODE_CAP, "Kapasite", "Capacitance") \
     X(MODE_FREQ, "Frekans", "Frequency") \
     X(MODE_DUTY, "Doluluk oranı", "Duty cycle") \
@@ -26,6 +26,9 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(LIVE_OFF, "Algılanmadı", "Not detected") \
     X(OPEN_FW, "Açık kaynaklı yazılım", "Open source firmware") \
     X(HOLD, "Tutuluyor", "Hold") \
+    X(REL, "REL", "REL") \
+    X(HV, "HV!", "HV!") \
+    X(MAH, "mAh", "mAh") \
     X(MIN, "Min", "Min") \
     X(AVG, "Ort", "Avg") \
     X(MAX, "Maks", "Max") \
@@ -56,8 +59,27 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(SPLASH_WAVE, "Dalga", "Wave") \
     X(SPLASH_CUSTOM, "Özel (LOGO.jpg)", "Custom (LOGO.jpg)") \
     X(BUZZER, "Bip sesi", "Buzzer") \
+    X(VIEW, "Modlar", "Views") \
+    X(VIEW_MAIN, "Sade", "Simple") \
+    X(VIEW_LIST, "Mod listeli", "Mode list") \
+    X(VIEW_GRAPH, "Grafik", "Graph") \
+    X(SL_VDC, "V DC", "V DC") \
+    X(SL_VAC, "V AC", "V AC") \
+    X(SL_RES, "Ω", "Ω") \
+    X(SL_DIODE, "Diyot", "Diode") \
+    X(SL_CONT, "Sür.", "Cont.") \
+    X(SL_CAP, "Kap.", "Cap.") \
+    X(SL_FREQ, "Hz", "Hz") \
+    X(SL_ADC, "A DC", "A DC") \
+    X(SL_AAC, "A AC", "A AC") \
+    X(SL_NCV, "NCV", "NCV") \
+    X(SL_LIVE, "Canlı", "Live") \
+    X(SL_TEMP, "°C", "°C") \
     X(ON, "Açık", "On") \
-    X(OFF, "Kapalı", "Off")
+    X(OFF, "Kapalı", "Off") \
+    X(INFO, "Sistem bilgisi", "System info") \
+    X(INFO_OPEN, "Aç >", "Open >") \
+    X(INFO_BACK, "Geri dönmek için bir tuşa basın", "Press any key to return")
 #define X(id, t, e) STR_##id,
 enum { STRINGS(X) STR_N };
 #undef X

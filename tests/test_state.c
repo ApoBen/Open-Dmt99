@@ -33,7 +33,11 @@ int main(void) {
     for (uint32_t k = 3500; k <= 8000; k += 500) feed(bz, k);
     assert(ui_busy(&u, 8100) == 5 && ui_busy(&u, 10001) == -1);
     feed(bz, 12000); assert(ui_busy(&u, 12000) == 0); // veri kesilip geldiyse baştan sayar
-    feed(rd(470, 0, MD_CAP, UN_UF), 12500); val(12500, "470"); assert(u.n == 1 && ui_busy(&u, 12500) == -1);
+    feed(rd(470, 0, MD_CAP, UN_UF), 12500); val(12500, "470"); assert(u.n == 1 && ui_busy(&u, 12500) == -1 && !ui_latched(&u, 12500));
+    // prob çekilince (0.00 nF veya bayat) kapasite son anlamlı değeri soluk tutar
+    feed(rd(12, 2, MD_CAP, UN_NF), 12800); assert(ui_latched(&u, 12800));
+    ui_latched_fmt(&u, t); assert(!strcmp(t, "470"));
+    feed(bz, 13000); assert(!ui_latched(&u, 13000)); // yeni ölçüm başlayınca eski tutulan silinir
     // zaman sayacı sarması
     feed(rd(1, 0, MD_VDC, UN_V), 0xFFFFFF00u); val(0x00000100u, "1"); val(0x00001000u, "----");
 
@@ -68,7 +72,13 @@ int main(void) {
     ui_key(&u, KEY_DOWN); ui_key(&u, KEY_LEFT); assert(u.set.start_last == 0);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_SPLASH && ui_key(&u, KEY_LEFT) && u.set.splash == SPLASH_CUSTOM && ui_key(&u, KEY_RIGHT) && u.set.splash == 0);
     ui_key(&u, KEY_DOWN); ui_key(&u, KEY_LEFT); assert(u.sel == MI_BUZZER && u.set.buzzer == 0);
-    ui_key(&u, KEY_DOWN); assert(u.sel == 0); ui_key(&u, KEY_UP); assert(u.sel == MI_BUZZER);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_VIEW && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_LIST && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_GRAPH && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_MAIN);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_INFO);
+    assert(!ui_key(&u, KEY_RIGHT) && u.screen == SCR_INFO);
+    assert(!ui_key(&u, KEY_OK) && u.screen == SCR_MENU && u.sel == MI_INFO);
+    assert(!ui_key(&u, KEY_LEFT) && u.screen == SCR_INFO);
+    assert(!ui_key(&u, KEY_UP) && u.screen == SCR_MENU && u.sel == MI_INFO);
+    ui_key(&u, KEY_DOWN); assert(u.sel == 0); ui_key(&u, KEY_UP); assert(u.sel == MI_INFO);
     assert(!ui_key(&u, KEY_OK) && u.screen == SCR_MAIN);
     uint8_t b[SETTINGS_SIZE]; settings_t o; settings_pack(&u.set, b); assert(settings_unpack(&o, b));
 
@@ -80,5 +90,28 @@ int main(void) {
     ui_key(&u, KEY_OK); ui_charging(&u, false); assert(u.screen == SCR_MENU); // şarjda değilken çağrı ekranı bozmaz
     for (int i = 0; i < UN_N; i++) assert(ui_unit(i));
     assert(!strcmp(ui_unit(UN_NONE), "") && !strcmp(ui_unit(UN_KOHM), "kΩ") && !strcmp(ui_unit(UN_UA), "µA") && !strcmp(ui_unit(UN_F), "°F"));
+
+    // yüksek voltaj uyarısı (HV!): >= 60 V DC, >= 30 V AC
+    ui_init(&u, &s);
+    feed(rd(599, 1, MD_VDC, UN_V), 1000); assert(!ui_hv(&u, 1000));
+    feed(rd(600, 1, MD_VDC, UN_V), 1100); assert(ui_hv(&u, 1100));
+    feed(rd(299, 1, MD_VAC, UN_V), 1200); assert(!ui_hv(&u, 1200));
+    feed(rd(300, 1, MD_VAC, UN_V), 1300); assert(ui_hv(&u, 1300));
+
+    // REL (bağıl ölçüm)
+    ui_init(&u, &s);
+    feed(rd(1000, 2, MD_VDC, UN_V), 1000); // 10.00 V
+    ui_rel_toggle(&u, 1000); assert(u.rel_on); val(1000, "0.00");
+    feed(rd(1235, 2, MD_VDC, UN_V), 1100); val(1100, "2.35");
+    ui_rel_toggle(&u, 1100); assert(!u.rel_on); val(1100, "12.35");
+
+    // mAh yük sayacı: 1.000 A x 3600 ms = 1.00 mAh
+    ui_init(&u, &s);
+    feed(rd(1000, 3, MD_ADC, UN_A), 1000);
+    feed(rd(1000, 3, MD_ADC, UN_A), 2000);
+    feed(rd(1000, 3, MD_ADC, UN_A), 3000);
+    feed(rd(1000, 3, MD_ADC, UN_A), 4000);
+    feed(rd(1000, 3, MD_ADC, UN_A), 4600);
+    ui_charge_fmt(&u, t); assert(!strcmp(t, "1.00"));
     puts("test_state OK");
 }

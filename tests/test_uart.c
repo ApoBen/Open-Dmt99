@@ -22,6 +22,10 @@ int main(void) {
     idle(); assert(uart_frame(o) == 0); // 13'ten uzun paket atılır
     byte(1); idle(); byte(2); byte(3); idle(); assert(uart_frame(o) == 2 && o[0] == 2 && o[1] == 3); // okunmayan eskinin yerine yenisi
     byte(5); idle(); byte(6); assert(uart_frame(o) == 1 && o[0] == 5); idle(); assert(uart_frame(o) == 1 && o[0] == 6); // gelen yarım paket hazır olanı bozmaz
+    // 0x5A 0xA5 ölçüm paketi 12. baytta IDLE beklemeden hazır olur; 13. bayt ve IDLE tekrar yayınlamaz
+    byte(0x5A); byte(0xA5); for (int i = 2; i < 12; i++) byte((uint8_t)i);
+    assert(uart_frame(o) == 12 && o[0] == 0x5A && o[1] == 0xA5 && o[11] == 11);
+    byte(0xEE); idle(); assert(uart_frame(o) == 0);
     nsent = 0; uart_command(0x0C); rd(USART1 + U_STATR); static const uint8_t w[10] = {0xAA, 0x55, 5, 0x0C, 0, 0, 0, 0, 0, 0x11}; assert(nsent == 10 && !memcmp(sent, w, 10));
     puts("test_uart OK");
 }

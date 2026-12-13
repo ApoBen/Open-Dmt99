@@ -30,13 +30,18 @@ void dr_disc(const dc_t *d, int cx, int cy, int r, uint16_t c) {
 
 void dr_value(const dc_t *d, const font_t *f, int base, int right) {
     char buf[12];
-    ui_value(d->u, d->now, buf);
-    const char *unit = d->u->have ? ui_unit(d->u->r.unit) : "";
+    bool lat = ui_latched(d->u, d->now);
+    bool hv = !lat && ui_hv(d->u, d->now);
+    if (lat) ui_latched_fmt(d->u, buf);
+    else ui_value(d->u, d->now, buf);
+    const char *unit = lat ? ui_unit(d->u->cap_hold.unit) : (d->u->have ? ui_unit(d->u->r.unit) : "");
+    uint16_t fg = lat ? d->t->dim : hv ? d->t->warn : d->t->fg;
+    uint16_t ufg = lat ? d->t->dim : hv ? d->t->warn : d->t->acc;
     if (*unit) {
-        dr_right(d, &d->f->u, right, base, unit, d->t->acc, d->t->bg);
+        dr_right(d, &d->f->u, right, base, unit, ufg, d->t->bg);
         right -= gfx_text_w(&d->f->u, unit) + 8;
     }
-    dr_right(d, f, right, base, buf, d->t->fg, d->t->bg);
+    dr_right(d, f, right, base, buf, fg, d->t->bg);
 }
 
 void dr_head(const dc_t *d, int x, int base, int bat_y, uint16_t bg) {
@@ -45,8 +50,10 @@ void dr_head(const dc_t *d, int x, int base, int bat_y, uint16_t bg) {
     int e = gfx_text(d->b, &d->f->m, x, base, S(STR_MODE_AUTO + r->mode), d->t->fg, bg);
     if (have) {
         if (r->mode == MD_VAC || r->mode == MD_AAC) gfx_text(d->b, &d->f->s, e + 8, base, S(STR_TRMS), d->t->dim, bg);
-        int id = r->hold ? STR_HOLD : r->automode ? STR_MODE_AUTO : r->autorange ? STR_AUTORANGE : STR_MANUAL;
-        dr_right(d, &d->f->s, 272, base, S(id), d->t->dim, bg);
+        bool hv = ui_hv(d->u, d->now);
+        int id = hv ? STR_HV : d->u->rel_on ? STR_REL : r->hold ? STR_HOLD : r->automode ? STR_MODE_AUTO : r->autorange ? STR_AUTORANGE : STR_MANUAL;
+        uint16_t stc = hv ? d->t->warn : d->u->rel_on ? d->t->acc : d->t->dim;
+        dr_right(d, &d->f->s, 272, base, S(id), stc, bg);
     }
     dr_battery(d, 284, bat_y);
 }

@@ -35,25 +35,27 @@ static const char *val(const dc_t *d, int i, char *buf) {
         return buf;
     case MI_START: return S(s->start_last ? STR_START_LAST : STR_START_AUTO);
     case MI_SPLASH: return S(STR_SPLASH_GOKTURK + s->splash);
-    default: return S(s->buzzer ? STR_ON : STR_OFF);
+    case MI_BUZZER: return S(s->buzzer ? STR_ON : STR_OFF);
+    case MI_VIEW: return S(STR_VIEW_MAIN + s->view);
+    default: return S(STR_INFO_OPEN);
     }
 }
 
 void scr_menu(const dc_t *d) {
     const theme_t *T = d->t;
-    static const int lab[MI_N] = {STR_LANGUAGE, STR_THEME, STR_FONT, STR_BRIGHTNESS, STR_AUTO_OFF, STR_START_MODE, STR_SPLASH, STR_BUZZER};
+    static const int lab[MI_N] = {STR_LANGUAGE, STR_THEME, STR_FONT, STR_BRIGHTNESS, STR_AUTO_OFF, STR_START_MODE, STR_SPLASH, STR_BUZZER, STR_VIEW, STR_INFO};
     char buf[24];
-    gfx_text(d->b, &d->f->l, 14, 28, S(STR_SETTINGS), T->fg, T->bg);
+    gfx_text(d->b, &d->f->l, 14, 22, S(STR_SETTINGS), T->fg, T->bg);
     for (int i = 0; i < MI_N; i++) {
-        int top = 40 + i * 25;
+        int top = 30 + i * 21;
         bool sel = i == d->u->sel;
         uint16_t bg = sel ? T->pan : T->bg;
         if (sel) {
-            gfx_rect(d->b, 0, top, 320, 25, T->pan);
-            gfx_rect(d->b, 0, top, 3, 25, T->acc);
+            gfx_rect(d->b, 0, top, 320, 21, T->pan);
+            gfx_rect(d->b, 0, top, 3, 21, T->acc);
         }
-        gfx_text(d->b, &d->f->m, 14, top + 18, S(lab[i]), T->fg, bg);
-        dr_right(d, &d->f->m, 306, top + 18, val(d, i, buf), sel ? T->acc : T->dim, bg);
+        gfx_text(d->b, &d->f->m, 14, top + 15, S(lab[i]), T->fg, bg);
+        dr_right(d, &d->f->m, 306, top + 15, val(d, i, buf), sel ? T->acc : T->dim, bg);
     }
 }
 

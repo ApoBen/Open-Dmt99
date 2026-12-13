@@ -45,19 +45,50 @@ void ui_init(ui_t *u, const settings_t *s) {
     u->screen = SCR_MAIN;
 }
 
+// Kapasitede probun kendi kaçak sığasını (~<0.5 nF) ayırır
+static bool cap_nonzero(const reading_t *r) {
+    if (r->st != RD_OK || r->mode != MD_CAP) return false;
+    if (r->unit == UN_UF || r->unit == UN_MF) return r->value > 0;
+    return r->unit == UN_NF && to4(r) >= 5000;
+}
+
 void ui_feed(ui_t *u, const reading_t *r, uint32_t now) {
     if (u->screen == SCR_CHARGE) return;
-    if (r->st == RD_NONE) { u->r.st = RD_NONE; return; }
+    if (r->st == RD_NONE) {
+        u->r.st = RD_NONE;
+        if (r->automode) { u->r.mode = MD_AUTO; u->r.unit = UN_NONE; u->r.automode = true; }
+        return;
+    }
     bool chg = !u->have || r->mode != u->r.mode || r->unit != u->r.unit;
     bool busy = r->st == RD_BUSY && (u->r.st != RD_BUSY || r->mode != u->r.mode || stale(u, now));
-    if (chg) { u->n = 0; u->sum4 = 0; u->min4 = u->max4 = 0; u->nhist = 0; }
+    if (chg) {
+        u->n = 0; u->sum4 = 0; u->min4 = u->max4 = 0; u->nhist = 0;
+        if (!u->have || r->mode != u->r.mode) { u->charge_uas = 0; u->t_charge = 0; }
+        if (u->rel_on && (r->mode != u->rel_mode || r->unit != u->rel_unit)) u->rel_on = false;
+    }
+    if (r->mode != MD_CAP || r->st == RD_BUSY) u->have_cap_hold = false;
+    if (cap_nonzero(r)) { u->cap_hold = *r; u->have_cap_hold = true; }
     u->r = *r;
     u->have = true;
     u->t_rd = now;
     u->set.last_mode = r->automode ? MD_AUTO : r->mode;
     if (busy) u->t_busy = now;
     if (r->st != RD_OK) return;
+    // Akım modlarında işaretli yük entegrasyonu (µA·s)
+    if (r->mode == MD_ADC || r->mode == MD_AAC) {
+        if (u->t_charge && (uint32_t)(now - u->t_charge) <= UI_STALE_MS) {
+            int64_t dt = (uint32_t)(now - u->t_charge);
+            int64_t ua = to4(r); // v4: value * 10^(4-dec)
+            if (r->unit == UN_A) ua = ua * 100;       // 1 A = 1e6 µA, v4 = 1e4 -> *100
+            else if (r->unit == UN_MA) ua = ua / 10;  // 1 mA = 1e3 µA, v4 = 1e4 -> /10
+            else if (r->unit == UN_UA) ua = ua / 10000;
+            else ua = 0;
+            u->charge_uas += (ua * dt) / 1000;
+        }
+        u->t_charge = now;
+    }
     int32_t v4 = (int32_t)to4(r);
+    if (u->rel_on && r->mode == u->rel_mode && r->unit == u->rel_unit) v4 -= u->rel_base4;
     if (u->n == 0 || v4 < u->min4) u->min4 = v4;
     if (u->n == 0 || v4 > u->max4) u->max4 = v4;
     u->n++;
@@ -76,6 +107,7 @@ void ui_charging(ui_t *u, bool on) {
     if (on || u->screen == SCR_CHARGE) {
         u->screen = on ? SCR_CHARGE : SCR_MAIN;
         u->have = false;
+        u->have_cap_hold = false;
     }
 }
 
@@ -96,12 +128,18 @@ static void change(settings_t *s, int sel, int d) {
         break;
     case MI_START: s->start_last = !s->start_last; break;
     case MI_SPLASH: s->splash = wrap(s->splash, d, SPLASH_N); break;
-    default: s->buzzer = !s->buzzer; break;
+    case MI_BUZZER: s->buzzer = !s->buzzer; break;
+    default: s->view = wrap(s->view, d, VIEW_N); break;
     }
 }
 
 bool ui_key(ui_t *u, int key) {
     if (u->screen == SCR_CHARGE) return false;
+    if (u->screen == SCR_INFO) {
+        (void)key;
+        u->screen = SCR_MENU;
+        return false;
+    }
     if (u->screen != SCR_MENU) {
         if (key == KEY_LEFT || key == KEY_RIGHT) u->screen = u->screen == SCR_MAIN ? SCR_GRAPH : SCR_MAIN;
         else if (key == KEY_OK) { u->screen = SCR_MENU; u->sel = 0; }
@@ -111,6 +149,7 @@ bool ui_key(ui_t *u, int key) {
     else if (key == KEY_DOWN) u->sel = wrap(u->sel, 1, MI_N);
     else if (key == KEY_OK) u->screen = SCR_MAIN;
     else if (key == KEY_LEFT || key == KEY_RIGHT) {
+        if (u->sel == MI_INFO) { u->screen = SCR_INFO; return false; }
         settings_t old = u->set;
         change(&u->set, u->sel, key == KEY_RIGHT ? 1 : -1);
         return memcmp(&old, &u->set, sizeof old) != 0;
@@ -124,16 +163,64 @@ int ui_busy(const ui_t *u, uint32_t now) {
 }
 
 bool ui_short(const ui_t *u, uint32_t now) {
-    if (stale(u, now) || u->r.st != RD_OK || u->r.mode != MD_DIODE) return false;
+    if (stale(u, now) || u->r.st != RD_OK || (u->r.mode != MD_DIODE && u->r.mode != MD_CONT)) return false;
     int64_t v = to4(&u->r);
     if (v < 0) v = -v;
-    return (u->r.unit == UN_V && v < 500) || (u->r.unit == UN_MV && v < 500000);
+    return (u->r.unit == UN_V && v < 500) || (u->r.unit == UN_MV && v < 500000) || (u->r.unit == UN_OHM && v < 500000);
+}
+
+bool ui_hv(const ui_t *u, uint32_t now) {
+    if (stale(u, now) || u->r.st != RD_OK) return false;
+    if (u->r.mode != MD_VDC && u->r.mode != MD_VAC) return false;
+    int64_t v = to4(&u->r);
+    if (v < 0) v = -v;
+    int64_t lim_v = u->r.mode == MD_VAC ? 30 : 60; // IEC 61010 / OpenOSC eşikleri: 30 V AC, 60 V DC
+    if (u->r.unit == UN_V) return v >= lim_v * 10000;
+    if (u->r.unit == UN_MV) return v >= lim_v * 10000000;
+    return false;
+}
+
+void ui_rel_toggle(ui_t *u, uint32_t now) {
+    if (u->rel_on) {
+        u->rel_on = false;
+        u->n = 0; u->sum4 = 0; u->min4 = u->max4 = 0; u->nhist = 0;
+        return;
+    }
+    if (stale(u, now) || u->r.st != RD_OK) return;
+    u->rel_on = true;
+    u->rel_base4 = (int32_t)to4(&u->r);
+    u->rel_mode = u->r.mode;
+    u->rel_unit = u->r.unit;
+    u->n = 0; u->sum4 = 0; u->min4 = u->max4 = 0; u->nhist = 0;
+}
+
+void ui_charge_fmt(const ui_t *u, char out[12]) {
+    // charge_uas (µA·s) -> mAh * 10000 (v4 biçimi: 1 mAh = 3,600,000 µA·s)
+    int64_t v4 = (u->charge_uas * 10) / 3600; // 1 mAh -> 10000
+    int64_t a = v4 < 0 ? -v4 : v4;
+    int dec = a >= 1000000 ? 1 : 2;
+    fmt(v4, dec, out);
 }
 
 void ui_value(const ui_t *u, uint32_t now, char out[12]) {
     if (stale(u, now) || u->r.st == RD_BUSY) strcpy(out, "----");
     else if (u->r.st == RD_OL) strcpy(out, "OL");
-    else fmt(to4(&u->r), u->r.decimals, out);
+    else {
+        int64_t v4 = to4(&u->r);
+        if (u->rel_on && u->r.mode == u->rel_mode && u->r.unit == u->rel_unit) v4 -= u->rel_base4;
+        fmt(v4, u->r.decimals, out);
+    }
+}
+
+bool ui_latched(const ui_t *u, uint32_t now) {
+    if (!u->have_cap_hold || u->r.mode != MD_CAP) return false;
+    if (stale(u, now)) return true;
+    if (u->r.st == RD_BUSY) return false;
+    return !cap_nonzero(&u->r);
+}
+
+void ui_latched_fmt(const ui_t *u, char out[12]) {
+    fmt(to4(&u->cap_hold), u->cap_hold.decimals, out);
 }
 
 const char *ui_unit(int unit) {

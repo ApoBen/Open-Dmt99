@@ -31,11 +31,12 @@ static void pix(const uint16_t *p, uint32_t n, uint32_t adim) {
     wr(PC + BSHR, 1u << 4);
 }
 
-// Pencere: tam genişlik, y0..y1
-static void pencere(int y0, int y1) {
-    put(0x2A); put(V | 0); put(V | 0); put(V | 1); put(V | 0x3F);
-    put(0x2B); put(V | (uint32_t)y0 >> 8); put(V | ((uint32_t)y0 & 0xFF));
-    put(V | (uint32_t)y1 >> 8); put(V | ((uint32_t)y1 & 0xFF));
+// Pencere: x0..x1, y0..y1
+static void pencere_xy(int x0, int y0, int x1, int y1) {
+    put(0x2A); put(V | ((uint32_t)x0 >> 8)); put(V | ((uint32_t)x0 & 0xFF));
+    put(V | ((uint32_t)x1 >> 8)); put(V | ((uint32_t)x1 & 0xFF));
+    put(0x2B); put(V | ((uint32_t)y0 >> 8)); put(V | ((uint32_t)y0 & 0xFF));
+    put(V | ((uint32_t)y1 >> 8)); put(V | ((uint32_t)y1 & 0xFF));
     put(0x2C);
 }
 
@@ -50,12 +51,29 @@ void lcd_init(void) {
     delay_ms(10); wr(PC + BCR, 1u << 3); delay_ms(20); wr(PC + BSHR, 1u << 3); delay_ms(20);
     put(0x11); delay_ms(120);
     for (unsigned i = 0; i < sizeof tab / sizeof *tab; i++) put(tab[i]);
-    pencere(0, LCD_H - 1);
+    pencere_xy(0, 0, LCD_W - 1, LCD_H - 1);
     pix(&sifir, LCD_W * LCD_H, 0);
     put(0x29);
 }
 
 void lcd_band(const band_t *b) {
-    pencere(b->y0, b->y0 + b->h - 1);
+    pencere_xy(0, b->y0, LCD_W - 1, b->y0 + b->h - 1);
     pix(b->px, (uint32_t)(LCD_W * b->h), 1);
+}
+
+void lcd_rect(int x, int y, int w, int h, const uint16_t *px, int stride) {
+    if (w <= 0 || h <= 0) return;
+    pencere_xy(x, y, x + w - 1, y + h - 1);
+    wr(PC + BCR, 1u << 4);
+    wr(PC + BSHR, 1u << 5);
+    for (int r = 0; r < h; r++) {
+        const uint16_t *p = px + r * stride;
+        for (int c = 0; c < w; c++) {
+            wr(PB + OUTDR, p[c]);
+            wr(PC + BCR, 1u << 13);
+            wr(PC + BCR, 1u << 13); // darbe genişliği
+            wr(PC + BSHR, 1u << 13);
+        }
+    }
+    wr(PC + BSHR, 1u << 4);
 }
