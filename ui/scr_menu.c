@@ -37,25 +37,40 @@ static const char *val(const dc_t *d, int i, char *buf) {
     case MI_SPLASH: return S(STR_SPLASH_GOKTURK + s->splash);
     case MI_BUZZER: return S(s->buzzer ? STR_ON : STR_OFF);
     case MI_VIEW: return S(STR_VIEW_MAIN + s->view);
+    case MI_WIFI: return S(s->wifi_en ? STR_ON : STR_OFF);
+    case MI_BLE: return S(s->ble_en ? STR_ON : STR_OFF);
     default: return S(STR_INFO_OPEN);
     }
 }
 
 void scr_menu(const dc_t *d) {
     const theme_t *T = d->t;
-    static const int lab[MI_N] = {STR_LANGUAGE, STR_THEME, STR_FONT, STR_BRIGHTNESS, STR_AUTO_OFF, STR_START_MODE, STR_SPLASH, STR_BUZZER, STR_VIEW, STR_INFO};
+    static const int lab[MI_N] = {STR_LANGUAGE, STR_THEME, STR_FONT, STR_BRIGHTNESS, STR_AUTO_OFF, STR_START_MODE, STR_SPLASH, STR_BUZZER, STR_VIEW, STR_WIFI, STR_BLE, STR_INFO};
     char buf[24];
     gfx_text(d->b, &d->f->l, 14, 22, S(STR_SETTINGS), T->fg, T->bg);
-    for (int i = 0; i < MI_N; i++) {
-        int top = 30 + i * 21;
+    enum { VIS = 9, ROW_H = 22 };
+    int first = 0;
+    if (d->u->sel >= VIS) first = d->u->sel - VIS + 1;
+    if (first > MI_N - VIS) first = MI_N - VIS;
+    for (int r = 0; r < VIS && first + r < MI_N; r++) {
+        int i = first + r;
+        int top = 34 + r * ROW_H;
         bool sel = i == d->u->sel;
         uint16_t bg = sel ? T->pan : T->bg;
         if (sel) {
-            gfx_rect(d->b, 0, top, 320, 21, T->pan);
-            gfx_rect(d->b, 0, top, 3, 21, T->acc);
+            gfx_rect(d->b, 0, top, 314, ROW_H, T->pan);
+            gfx_rect(d->b, 0, top, 3, ROW_H, T->acc);
         }
-        gfx_text(d->b, &d->f->m, 14, top + 15, S(lab[i]), T->fg, bg);
-        dr_right(d, &d->f->m, 306, top + 15, val(d, i, buf), sel ? T->acc : T->dim, bg);
+        gfx_text(d->b, &d->f->m, 14, top + 16, S(lab[i]), T->fg, bg);
+        dr_right(d, &d->f->m, 304, top + 16, val(d, i, buf), sel ? T->acc : T->dim, bg);
+    }
+    // Sağ kenarda ince kaydırma çubuğu
+    if ((int)MI_N > VIS) {
+        int track_h = VIS * ROW_H;
+        int thumb_h = (track_h * VIS) / MI_N;
+        int thumb_y = 34 + ((track_h - thumb_h) * first) / (MI_N - VIS);
+        gfx_rect(d->b, 316, 34, 2, track_h, T->pan);
+        gfx_rect(d->b, 316, thumb_y, 2, thumb_h, T->acc);
     }
 }
 

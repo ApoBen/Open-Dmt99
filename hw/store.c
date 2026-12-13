@@ -104,8 +104,12 @@ static bool flash_write(uint32_t off, const uint8_t in[SETTINGS_SIZE]) {
 #endif
 
 static bool is_erased(const uint8_t b[SETTINGS_SIZE]) {
-    for (int i = 0; i < SETTINGS_SIZE; i++) if (b[i] != 0xFF) return false;
-    return true;
+    bool all_ff = true, all_ch32 = true;
+    for (int i = 0; i < SETTINGS_SIZE; i++) {
+        if (b[i] != 0xFF) all_ff = false;
+        if (b[i] != ((i & 1) ? 0xE3 : 0x39)) all_ch32 = false; // CH32V303 silinmiş Flash: 0xE339E339
+    }
+    return all_ff || all_ch32;
 }
 
 bool store_load(settings_t *s) {

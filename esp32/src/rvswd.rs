@@ -15,7 +15,7 @@ const GPIO_PIN_BASE: usize = 0x6000_4074;
 const GPIO_FUNC_OUT_BASE: usize = 0x6000_4554;
 const IO_MUX_GPIO_BASE: usize = 0x6000_9004;
 
-const BIT_US: u64 = 6; // ~80 kHz RVSWD clock (safe with internal ~45k pull-up)
+const BIT_US: u64 = 5; // ~100 kHz RVSWD clock (proven safe with internal 45k pull-up)
 
 #[inline(always)]
 fn delay_us(us: u64) {

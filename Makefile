@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 CC ?= gcc
-CFLAGS = -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all
+FW_VER ?= 0.5.0
+FW_GIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
+VERFLAGS = -DFW_VER=\"$(FW_VER)\" -DFW_GIT=\"$(FW_GIT)\"
+CFLAGS = -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all $(VERFLAGS)
 UI = $(wildcard ui/*.c)
 TESTS = $(patsubst tests/%.c,build/%,$(wildcard tests/test_*.c))
 
@@ -24,7 +27,7 @@ shots:
 
 # Cihaz yazılımı. CROSS: rv32imac destekleyen herhangi bir riscv gcc öneki
 CROSS ?= riscv32-esp-elf-
-HWFLAGS = -std=c11 -O2 -g -Wall -Wextra -Werror -march=rv32imac -mabi=ilp32 -msmall-data-limit=0 -ffreestanding -ffunction-sections -fdata-sections
+HWFLAGS = -std=c11 -O2 -g -Wall -Wextra -Werror -march=rv32imac -mabi=ilp32 -msmall-data-limit=0 -ffreestanding -ffunction-sections -fdata-sections $(VERFLAGS)
 diag:
 	@mkdir -p build
 	$(CROSS)gcc $(HWFLAGS) -nostartfiles -T hw/link.ld -Wl,--gc-sections -o build/diag.elf hw/start.S hw/main_diag.c hw/sys.c hw/lcd.c hw/pwm.c hw/uart.c hw/keys.c hw/diag.c ui/gfx.c ui/theme.c ui/font_data.c -lc -lgcc

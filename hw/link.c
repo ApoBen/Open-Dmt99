@@ -210,7 +210,8 @@ void link_poll(const ui_t *u, uint32_t now_ms, uint16_t *band_px) {
     f[9]  = (uint8_t)((v >> 8) & 0xFF);
     f[10] = (uint8_t)((v >> 16) & 0xFF);
     f[11] = (uint8_t)((v >> 24) & 0xFF);
-    f[12] = 0; f[13] = 0;
+    f[12] = (uint8_t)((u->set.wifi_en ? 1 : 0) | (u->set.ble_en ? 2 : 0));
+    f[13] = 0;
     uint16_t crc = 0xFFFFu;
     for (int i = 0; i < 14; i++) crc = crc16_update(crc, f[i]);
     f[14] = (uint8_t)(crc & 0xFFu);

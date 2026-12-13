@@ -78,6 +78,8 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(SL_TEMP, "°C", "°C") \
     X(ON, "Açık", "On") \
     X(OFF, "Kapalı", "Off") \
+    X(WIFI, "Wi-Fi", "Wi-Fi") \
+    X(BLE, "BLE", "BLE") \
     X(INFO, "Sistem bilgisi", "System info") \
     X(INFO_OPEN, "Aç >", "Open >") \
     X(INFO_BACK, "Geri dönmek için bir tuşa basın", "Press any key to return")

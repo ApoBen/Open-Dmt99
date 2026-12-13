@@ -15,8 +15,10 @@ typedef struct {
     uint8_t last_mode;         // MD_*
     uint8_t splash;            // SPLASH_*
     uint8_t view;              // VIEW_*
+    uint8_t wifi_en;           // 0/1: ESP32 Wi-Fi (Web/OTA/PC)
+    uint8_t ble_en;            // 0/1: ESP32 BLE GATT (Mobil/Düşük güç)
 } settings_t;
-void settings_default(settings_t *s); // 0,0,0, 70, 15, 1, 1, 0, 0, 0
+void settings_default(settings_t *s); // 0,0,0, 70, 15, 1, 1, 0, 0, 0, 1, 1
 void settings_pack(const settings_t *s, uint8_t out[SETTINGS_SIZE]);
 // Sürüm, CRC veya herhangi bir alan geçersizse s varsayılana döner ve false verir.
 bool settings_unpack(settings_t *s, const uint8_t in[SETTINGS_SIZE]);

@@ -42,7 +42,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.5.5";
+const FW_VER: &str = "0.5.6";
 
 const INDEX_HTML: &str = r#"<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open-DMT99</title><style>
 body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.4 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
@@ -155,6 +155,7 @@ struct MeterState {
     flags: u8,
     battery: u8,
     value: i32,
+    radio_cfg: u8, // bit0: wifi_en, bit1: ble_en (0 = legacy default -> both on)
 }
 
 enum ReqKind {
@@ -565,6 +566,8 @@ fn main() -> ! {
     let mut raw_rx: u32 = 0;
     let mut raw_ring = [0u8; 12];
     let mut raw_pos: usize = 0;
+    let mut wifi_active = true;
+    let mut seen_radio_cfg = false;
 
     loop {
         if let Some(t) = reboot_at {
@@ -601,13 +604,29 @@ fn main() -> ! {
                         meter.flags = u_rx[6];
                         meter.battery = u_rx[7];
                         meter.value = i32::from_le_bytes([u_rx[8], u_rx[9], u_rx[10], u_rx[11]]);
+                        let rc = u_rx[12];
+                        if rc != 0 || seen_radio_cfg {
+                            seen_radio_cfg = true;
+                            meter.radio_cfg = rc;
+                            let want_wifi = (rc & 1) != 0;
+                            if want_wifi != wifi_active {
+                                wifi_active = want_wifi;
+                                if wifi_active {
+                                    let _ = wifi_ctrl.start();
+                                    let _ = wifi_ctrl.connect();
+                                } else {
+                                    let _ = wifi_ctrl.stop();
+                                    ip_addr = Ipv4Address::UNSPECIFIED;
+                                }
+                            }
+                        }
                     }
                     u_len = 0;
                 }
             }
         }
 
-        if !matches!(wifi_ctrl.is_connected(), Ok(true)) {
+        if wifi_active && !matches!(wifi_ctrl.is_connected(), Ok(true)) {
             if last_reconnect.elapsed() >= Duration::from_secs(5) {
                 last_reconnect = Instant::now();
                 let _ = wifi_ctrl.connect();
@@ -901,13 +920,15 @@ fn main() -> ! {
                     }
                     let _ = write!(
                         resp,
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{{\"device\":\"open-dmt99-esp32\",\"ver\":\"{FW_VER}\",\"slot\":\"{active_slot}\",\"ip\":\"{}.{}.{}.{}\",\"uptime_s\":{up},\"dmt_rx\":{},\"raw_rx\":{},\"stage0\":\"{:02x}{:02x}{:02x}{:02x}\",\"rx_hex\":\"{hx}\"}}\n",
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{{\"device\":\"open-dmt99-esp32\",\"ver\":\"{FW_VER}\",\"slot\":\"{active_slot}\",\"ip\":\"{}.{}.{}.{}\",\"uptime_s\":{up},\"dmt_rx\":{},\"raw_rx\":{},\"wifi_en\":{},\"ble_en\":{},\"stage0\":\"{:02x}{:02x}{:02x}{:02x}\",\"rx_hex\":\"{hx}\"}}\n",
                         ip_addr.octets()[0],
                         ip_addr.octets()[1],
                         ip_addr.octets()[2],
                         ip_addr.octets()[3],
                         meter.rx_count,
                         raw_rx,
+                        if wifi_active { 1 } else { 0 },
+                        if !seen_radio_cfg || (meter.radio_cfg & 2) != 0 { 1 } else { 0 },
                         stg[0], stg[1], stg[2], stg[3],
                     );
                     let _ = sock.send_slice(resp.as_bytes());

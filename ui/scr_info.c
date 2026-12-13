@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "draw.h"
 
+#ifndef FW_VER
+#define FW_VER "0.5.0"
+#endif
+#ifndef FW_GIT
+#define FW_GIT "dev"
+#endif
+
 // İşaretsiz tamsayıyı ondalık yazar (stdio yok), bitiş işaretçisini verir
 static char *u32(char *o, uint32_t v) {
     char t[10];
@@ -67,16 +74,16 @@ void scr_info(const dc_t *d) {
     gfx_text(d->b, &d->f->m, 102, 42, "Open-DMT99", T->acc, T->bg);
     gfx_rect(d->b, 102, 48, 208, 1, T->line);
 
-    kv(d, 68, "Ver", "0.4.0");
-    kv(d, 89, "MCU", "CH32V303 144MHz");
-    kv(d, 110, "Mem", "32K RAM / 256K");
-    kv(d, 131, "LCD", "320x240 16-bit");
+    kv(d, 64, "Ver", FW_VER " (" FW_GIT ")");
+    kv(d, 84, "MCU", "CH32V303 144MHz");
+    kv(d, 104, "Mem", "32K RAM / 256K");
+    kv(d, 124, "Net", s->wifi_en && s->ble_en ? "Wi-Fi + BLE" : s->wifi_en ? "Wi-Fi" : s->ble_en ? "BLE" : S(STR_OFF));
 
     uint32_t bp = d->u->battery > 100 ? 100 : d->u->battery;
     p = u32(bat, bp);
     *p++ = '%';
     *p = 0;
-    kv(d, 152, "Bat", bat);
+    kv(d, 144, "Bat", bat);
 
     uint32_t sec = d->now / 1000;
     p = u32(up, sec / 60);
@@ -85,12 +92,12 @@ void scr_info(const dc_t *d) {
     p = u32(p, sec % 60);
     *p++ = 's';
     *p = 0;
-    kv(d, 173, "Up", up);
+    kv(d, 164, "Up", up);
 
-    gfx_text(d->b, &d->f->s, 102, 194, "UI", T->acc, T->bg);
-    int x = gfx_text(d->b, &d->f->s, 142, 194, S(STR_THEME_NAVY + s->theme), T->fg, T->bg);
-    x = gfx_text(d->b, &d->f->s, x, 194, " / ", T->dim, T->bg);
-    gfx_text(d->b, &d->f->s, x, 194, S(STR_VIEW_MAIN + s->view), T->fg, T->bg);
+    gfx_text(d->b, &d->f->s, 102, 184, "UI", T->acc, T->bg);
+    int x = gfx_text(d->b, &d->f->s, 142, 184, S(STR_THEME_NAVY + s->theme), T->fg, T->bg);
+    x = gfx_text(d->b, &d->f->s, x, 184, " / ", T->dim, T->bg);
+    gfx_text(d->b, &d->f->s, x, 184, S(STR_VIEW_MAIN + s->view), T->fg, T->bg);
 
     dr_mid(d, &d->f->s, 160, 230, S(STR_INFO_BACK), T->dim, T->bg);
 }
