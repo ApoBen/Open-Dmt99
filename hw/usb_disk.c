@@ -392,12 +392,18 @@ void usb_disk_poll(void) {
                                 uint32_t nidx = e - 1u - ss_count;
                                 w25q_nes_delete_slot(nes_map[nidx]);
                                 nes_map[nidx] = 0xFFu;
-                            } else if (e > (uint32_t)ss_count + nes_cnt && nes_wr_slot >= 0 &&
+                            } else if (e >= 1u && nes_wr_slot >= 0 &&
                                        d[0] != 0 && d[0] != 0xE5u && d[11] != 0x0Fu &&
                                        d[8] == 'N' && d[9] == 'E' && d[10] == 'S') {
+                                // Mevcut aktif bir NES dosyasının eski dizin kaydı mı?
+                                bool is_old_active = false;
+                                if (e > ss_count && e <= (uint32_t)ss_count + nes_cnt) {
+                                    uint8_t ms = nes_map[e - 1u - ss_count];
+                                    if (ms != 0xFFu && memcmp(nes_tbl[ms].name, d, 11) == 0) is_old_active = true;
+                                }
                                 uint32_t fsz = (uint32_t)d[28] | ((uint32_t)d[29] << 8) |
                                                ((uint32_t)d[30] << 16) | ((uint32_t)d[31] << 24);
-                                if (fsz >= 16400u && fsz <= W25Q_NES_MAX_BYTES) {
+                                if (!is_old_active && fsz >= 16400u && fsz <= W25Q_NES_MAX_BYTES) {
                                     w25q_nes_commit_slot((uint8_t)nes_wr_slot, (const char *)d, fsz);
                                     nes_tbl[nes_wr_slot].used = 1;
                                     nes_tbl[nes_wr_slot].size = fsz;
