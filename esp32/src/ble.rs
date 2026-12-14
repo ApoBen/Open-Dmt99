@@ -3,7 +3,7 @@ use core::cell::RefCell;
 use core::sync::atomic::{AtomicBool, Ordering};
 use critical_section::Mutex;
 use embassy_futures::join::join;
-use embassy_futures::select::select;
+use embassy_futures::select::{Either, select};
 use embassy_time::Timer;
 use esp_radio::ble::controller::BleConnector;
 use trouble_host::prelude::*;
@@ -17,6 +17,16 @@ pub static BLE_ENABLED: AtomicBool = AtomicBool::new(true);
 
 pub fn set_ble_enabled(on: bool) {
     BLE_ENABLED.store(on, Ordering::Relaxed);
+}
+
+pub fn is_ble_enabled() -> bool {
+    BLE_ENABLED.load(Ordering::Relaxed)
+}
+
+async fn wait_ble_disabled() {
+    while BLE_ENABLED.load(Ordering::Relaxed) {
+        Timer::after_millis(100).await;
+    }
 }
 
 pub fn take_ble_command() -> Option<([u8; 64], usize)> {
@@ -100,7 +110,7 @@ pub async fn ble_task(connector: BleConnector<'static>, mac: [u8; 6]) {
                 )
                 .await
             {
-                if let Ok(conn) = advertiser.accept().await {
+                if let Either::First(Ok(conn)) = select(advertiser.accept(), wait_ble_disabled()).await {
                     if let Ok(gatt_conn) = conn.with_attribute_server(&server) {
                         let gatt_events = async {
                             loop {
@@ -130,7 +140,10 @@ pub async fn ble_task(connector: BleConnector<'static>, mac: [u8; 6]) {
                         let notify_loop = async {
                             let mut last_pkt = [0u8; 16];
                             loop {
-                                Timer::after_millis(250).await;
+                                Timer::after_millis(150).await;
+                                if !BLE_ENABLED.load(Ordering::Relaxed) {
+                                    break;
+                                }
                                 let pkt = read_shared_meter();
                                 if pkt != last_pkt {
                                     last_pkt = pkt;

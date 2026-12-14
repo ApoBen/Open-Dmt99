@@ -49,7 +49,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.7.3";
+const FW_VER: &str = "0.7.4";
 const WIFI_CFG_OFF: u32 = 0x009000; // NVS partition sector for BLE-provisioned Wi-Fi credentials
 
 fn load_wifi_cfg(flash: &mut FlashStorage<'_>) -> (String, String) {
@@ -658,7 +658,6 @@ async fn main(spawner: Spawner) {
     let mut raw_rx: u32 = 0;
     let mut raw_ring = [0u8; 12];
     let mut raw_pos: usize = 0;
-    let mut seen_radio_cfg = false;
     let mut pending_ctrl: Option<(u8, u8, u8)> = None;
     let mut latest_pad: u8 = 0;
     let mut last_pad_req: Option<Instant> = None;
@@ -792,20 +791,17 @@ async fn main(spawner: Spawner) {
                             }
                         }
                         let rc = u_rx[12] & 3;
-                        if rc != 0 || seen_radio_cfg {
-                            seen_radio_cfg = true;
-                            meter.radio_cfg = rc;
-                            ble::set_ble_enabled((rc & 2) != 0);
-                            let want_wifi = wifi_configured && (rc & 1) != 0;
-                            if want_wifi != wifi_active {
-                                wifi_active = want_wifi;
-                                if wifi_active {
-                                    let _ = wifi_ctrl.start();
-                                    let _ = wifi_ctrl.connect();
-                                } else {
-                                    let _ = wifi_ctrl.stop();
-                                    ip_addr = Ipv4Address::UNSPECIFIED;
-                                }
+                        meter.radio_cfg = rc;
+                        ble::set_ble_enabled((rc & 2) != 0);
+                        let want_wifi = wifi_configured && (rc & 1) != 0;
+                        if want_wifi != wifi_active {
+                            wifi_active = want_wifi;
+                            if wifi_active {
+                                let _ = wifi_ctrl.start();
+                                let _ = wifi_ctrl.connect();
+                            } else {
+                                let _ = wifi_ctrl.stop();
+                                ip_addr = Ipv4Address::UNSPECIFIED;
                             }
                         }
                     }
@@ -821,15 +817,21 @@ async fn main(spawner: Spawner) {
             }
         }
 
-        let period = if ip_addr != Ipv4Address::UNSPECIFIED { 2000 } else { 300 };
-        if last_blink.elapsed() >= Duration::from_millis(period) {
-            last_blink = Instant::now();
-            led.set_low();
-        } else if last_blink.elapsed() >= Duration::from_millis(30) {
-            led.set_high();
+        if !wifi_active && !ble::is_ble_enabled() {
+            led.set_high(); // Her iki radyo kapalı: LED tamamen sönük (minimum güç)
+        } else {
+            let period = if ip_addr != Ipv4Address::UNSPECIFIED { 2000 } else { 300 };
+            if last_blink.elapsed() >= Duration::from_millis(period) {
+                last_blink = Instant::now();
+                led.set_low();
+            } else if last_blink.elapsed() >= Duration::from_millis(30) {
+                led.set_high();
+            }
         }
 
-        iface.poll(smol_now(), &mut device, &mut sockets);
+        if wifi_active {
+            iface.poll(smol_now(), &mut device, &mut sockets);
+        }
 
         if let Some(dhcpv4::Event::Configured(cfg)) =
             sockets.get_mut::<dhcpv4::Socket>(dhcp_handle).poll()
@@ -1148,7 +1150,7 @@ async fn main(spawner: Spawner) {
                         meter.rx_count,
                         raw_rx,
                         if wifi_active { 1 } else { 0 },
-                        if !seen_radio_cfg || (meter.radio_cfg & 2) != 0 { 1 } else { 0 },
+                        if ble::is_ble_enabled() { 1 } else { 0 },
                         stg[0], stg[1], stg[2], stg[3],
                     );
                     let _ = sock.send_slice(resp.as_bytes());
