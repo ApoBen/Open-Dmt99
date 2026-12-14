@@ -11,16 +11,6 @@
 #define BIT_TICKS 312u
 #define AFIO_PCFR1 0x40010004u
 
-#define FL_BASE     0x40022000u
-#define FL_KEYR     (*(volatile uint32_t *)(FL_BASE + 0x04u))
-#define FL_STATR    (*(volatile uint32_t *)(FL_BASE + 0x0Cu))
-#define FL_CTLR     (*(volatile uint32_t *)(FL_BASE + 0x10u))
-#define FL_ADDR     (*(volatile uint32_t *)(FL_BASE + 0x14u))
-#define FL_MODEKEYR (*(volatile uint32_t *)(FL_BASE + 0x24u))
-#define APP_BASE    0x08006400u
-#define APP_END     0x0803F000u
-#define APP_MAX_SZ  (APP_END - APP_BASE)
-
 static uint32_t t_last_tx;
 static bool link_ready;
 static uint8_t remote_pad;
@@ -67,90 +57,6 @@ static __attribute__((always_inline)) inline uint16_t crc16_update(uint16_t crc,
     crc ^= (uint16_t)b << 8;
     for (int i = 0; i < 8; i++) crc = (crc & 0x8000u) ? (uint16_t)((crc << 1) ^ 0x1021u) : (uint16_t)(crc << 1);
     return crc;
-}
-
-// RAM içinde çalışan (Flash silerken/yazarken Flash'a hiç erişmeyen) OTA yazıcı
-static __attribute__((noinline, section(".ramfunc"))) void ota_run_ram(uint32_t total_size) {
-    // Tüm kesmeleri kapat
-    __asm__ volatile("csrci mstatus, 8");
-    uint8_t pg[256];
-
-    // ESP32'ye hazır (0xAA) bildir
-    tx_byte_inline(0xAAu);
-
-    uint32_t pages = (total_size + 255u) / 256u;
-    uint32_t fails = 0;
-    for (uint32_t p = 0; p < pages; ) {
-        *(volatile uint32_t *)0x40003000u = 0xAAAAu; // IWDG besle
-
-        // Sayfa isteği: 'R' + page_lo + page_hi
-        tx_byte_inline(0x52u);
-        tx_byte_inline((uint8_t)(p & 0xFFu));
-        tx_byte_inline((uint8_t)((p >> 8) & 0xFFu));
-
-        bool ok = true;
-        uint16_t crc = 0xFFFFu;
-        for (uint32_t i = 0; i < 256u; i++) {
-            if (!rx_byte_inline(&pg[i], 1800000u)) { ok = false; break; } // 100 ms timeout
-            crc = crc16_update(crc, pg[i]);
-        }
-        uint8_t c_lo = 0, c_hi = 0;
-        if (ok) ok = rx_byte_inline(&c_lo, 1800000u) && rx_byte_inline(&c_hi, 1800000u);
-        uint16_t want = (uint16_t)c_lo | ((uint16_t)c_hi << 8);
-        if (!ok || crc != want) {
-            tx_byte_inline(0xEEu); // NACK: aynı sayfayı tekrar iste
-            if (++fails >= 50u) {
-                // 5 sn cevapsız kalırsa kilitlenme: PC1 güç kilidini bırak ve kapan
-                *(volatile uint32_t *)(PC + BCR) = 2u;
-                for (;;) {}
-            }
-            continue;
-        }
-        fails = 0;
-
-        // 4 KB standart silme (sayfa 4 KB sınırındaysa) + 16-bit standart PG (hw/store.c ile %100 kanıtlı)
-        uint32_t addr = APP_BASE + p * 256u;
-        if (FL_CTLR & 0x80u) { FL_KEYR = 0x45670123u; FL_KEYR = 0xCDEF89ABu; }
-        for (uint32_t w = 0; w < 400000u && (FL_STATR & 1u); w++) {}
-        if (p == 0u || (addr & 0xFFFu) == 0u) {
-            FL_STATR = 0x34u;
-            FL_CTLR = 2u; // PER (4 KB page erase; boot.bin 0x08002300'de biter, 0x08006000 güvenlidir)
-            FL_ADDR = addr & ~0xFFFu;
-            FL_CTLR = 2u | 0x40u; // PER | STRT
-            for (uint32_t w = 0; w < 800000u && (FL_STATR & 1u); w++) {}
-            FL_CTLR = 0u;
-            FL_STATR = 0x20u;
-        }
-        FL_STATR = 0x34u;
-        FL_CTLR = 1u; // PG (16-bit halfword program)
-        for (uint32_t i = 0; i < 256u; i += 2u) {
-            uint16_t hw = (uint16_t)pg[i] | ((uint16_t)pg[i + 1u] << 8);
-            *(volatile uint16_t *)(addr + i) = hw;
-            for (uint32_t w = 0; w < 400000u && (FL_STATR & 1u); w++) {}
-        }
-        FL_CTLR = 0u;
-        FL_STATR = 0x20u;
-
-        // Yazılan 256 baytı Flash'tan geri okuyup doğrula
-        bool v_ok = true;
-        for (uint32_t i = 0; i < 256u; i++) {
-            if (*(volatile uint8_t *)(addr + i) != pg[i]) { v_ok = false; break; }
-        }
-        if (!v_ok) {
-            tx_byte_inline(0xEEu);
-            continue;
-        }
-
-        p++;
-    }
-
-    // Bitti (0x55) bildir ve PC1 güç kilidini hiç bırakmadan doğrudan yeni uygulamaya (0x00006400) zıpla
-    tx_byte_inline(0x55u);
-    uint32_t t0 = stk_now();
-    while ((uint32_t)(stk_now() - t0) < 900000u) {} // 50 ms
-    *(volatile uint32_t *)0x40003000u = 0xAAAAu;    // IWDG besle
-    ((void (*)(void))0x00006400u)();
-    for (;;) {}
 }
 
 void link_init(void) {
@@ -250,12 +156,6 @@ bool link_poll(const ui_t *u, uint32_t now_ms, uint16_t *band_px, link_cmd_t *ou
         if (out) { out->key = cmd[2]; out->val = cmd[3]; }
         return true;
     }
-    if (cmd[1] != 0x0Au) return false;
-    uint32_t sz = (uint32_t)cmd[2] | ((uint32_t)cmd[3] << 8) |
-                  ((uint32_t)cmd[4] << 16) | ((uint32_t)cmd[5] << 24);
-    if (sz < 1024u || sz > APP_MAX_SZ) return false;
-
-    ota_run_ram(sz);
     return false;
 }
 
