@@ -133,6 +133,7 @@ static void change(settings_t *s, int sel, int d) {
     case MI_SPLASH: s->splash = wrap(s->splash, d, SPLASH_N); break;
     case MI_BUZZER: s->buzzer = !s->buzzer; break;
     case MI_VIEW: s->view = wrap(s->view, d, VIEW_N); break;
+    case MI_RES_CODE: s->res_code = !s->res_code; break;
     case MI_WIFI: s->wifi_en = !s->wifi_en; break;
     case MI_BLE: s->ble_en = !s->ble_en; break;
     default: break;

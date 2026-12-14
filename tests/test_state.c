@@ -73,6 +73,7 @@ int main(void) {
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_SPLASH && ui_key(&u, KEY_LEFT) && u.set.splash == SPLASH_CUSTOM && ui_key(&u, KEY_RIGHT) && u.set.splash == 0);
     ui_key(&u, KEY_DOWN); ui_key(&u, KEY_LEFT); assert(u.sel == MI_BUZZER && u.set.buzzer == 0);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_VIEW && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_LIST && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_GRAPH && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_MAIN);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_RES_CODE && ui_key(&u, KEY_RIGHT) && u.set.res_code == 1 && ui_key(&u, KEY_LEFT) && u.set.res_code == 0);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_WIFI && ui_key(&u, KEY_LEFT) && u.set.wifi_en == 0 && ui_key(&u, KEY_RIGHT) && u.set.wifi_en == 1);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_BLE && ui_key(&u, KEY_LEFT) && u.set.ble_en == 0 && ui_key(&u, KEY_RIGHT) && u.set.ble_en == 1);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_GALLERY);

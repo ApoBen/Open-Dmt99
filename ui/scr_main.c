@@ -19,7 +19,7 @@ static void busy_text(char *o, const char *s, int sec) {
 
 static void draw_resistor_code(const dc_t *d) {
     const ui_t *u = d->u;
-    if (!u->have || u->r.mode != MD_RES || u->r.st != RD_OK || (uint32_t)(d->now - u->t_rd) > UI_STALE_MS) return;
+    if (!u->set.res_code || !u->have || u->r.mode != MD_RES || u->r.st != RD_OK || (uint32_t)(d->now - u->t_rd) > UI_STALE_MS) return;
     if (u->r.value <= 0) return;
     // Ölçümü 0.1 Ω biriminde tamsayıya çevir (d_ohm = gerçek Ohm * 10)
     uint64_t val = (uint64_t)u->r.value;

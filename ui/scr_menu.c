@@ -37,6 +37,7 @@ static const char *val(const dc_t *d, int i, char *buf) {
     case MI_SPLASH: return S(STR_SPLASH_GOKTURK + s->splash);
     case MI_BUZZER: return S(s->buzzer ? STR_ON : STR_OFF);
     case MI_VIEW: return S(STR_VIEW_MAIN + s->view);
+    case MI_RES_CODE: return S(s->res_code ? STR_ON : STR_OFF);
     case MI_WIFI: return S(s->wifi_en ? STR_ON : STR_OFF);
     case MI_BLE: return S(s->ble_en ? STR_ON : STR_OFF);
     case MI_GALLERY: return S(STR_INFO_OPEN);
@@ -46,7 +47,7 @@ static const char *val(const dc_t *d, int i, char *buf) {
 
 void scr_menu(const dc_t *d) {
     const theme_t *T = d->t;
-    static const int lab[MI_N] = {STR_LANGUAGE, STR_THEME, STR_FONT, STR_BRIGHTNESS, STR_AUTO_OFF, STR_START_MODE, STR_SPLASH, STR_BUZZER, STR_VIEW, STR_WIFI, STR_BLE, STR_GALLERY, STR_INFO};
+    static const int lab[MI_N] = {STR_LANGUAGE, STR_THEME, STR_FONT, STR_BRIGHTNESS, STR_AUTO_OFF, STR_START_MODE, STR_SPLASH, STR_BUZZER, STR_VIEW, STR_RES_CODE, STR_WIFI, STR_BLE, STR_GALLERY, STR_INFO};
     char buf[24];
     gfx_text(d->b, &d->f->l, 14, 22, S(STR_SETTINGS), T->fg, T->bg);
     enum { VIS = 9, ROW_H = 22 };
