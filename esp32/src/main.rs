@@ -4,10 +4,12 @@
 
 extern crate alloc;
 
+mod ble;
 mod rvswd;
 
 use alloc::string::String;
 use core::fmt::Write as _;
+use embassy_executor::Spawner;
 use embedded_storage::{ReadStorage, Storage};
 use esp_bootloader_esp_idf::{
     ota::OtaImageState,
@@ -25,7 +27,10 @@ use esp_hal::{
     uart::{Config as UartConfig, Uart},
 };
 use esp_println::println;
-use esp_radio::wifi::{ClientConfig, Config as WifiConfig, ModeConfig, WifiDevice};
+use esp_radio::{
+    ble::controller::BleConnector,
+    wifi::{ClientConfig, Config as WifiConfig, ModeConfig, WifiDevice},
+};
 use esp_storage::FlashStorage;
 use smoltcp::{
     iface::{Config as IfaceConfig, Interface, SocketSet, SocketStorage},
@@ -33,6 +38,7 @@ use smoltcp::{
     time::Instant as SmolInstant,
     wire::{EthernetAddress, HardwareAddress, IpCidr, Ipv4Address, Ipv4Cidr},
 };
+use static_cell::StaticCell;
 
 unsafe extern "C" {
     fn esp_wifi_set_max_tx_power(power: i8) -> i32;
@@ -42,7 +48,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.5.6";
+const FW_VER: &str = "0.6.0";
 
 const INDEX_HTML: &str = r#"<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open-DMT99</title><style>
 body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.4 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
@@ -465,8 +471,8 @@ fn run_dmt99_ota<D: esp_hal::DriverMode>(
     Err("DMT-99 OTA transfer timeout")
 }
 
-#[esp_hal::main]
-fn main() -> ! {
+#[esp_rtos::main]
+async fn main(spawner: Spawner) {
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::_80MHz);
     let peripherals = esp_hal::init(config);
 
@@ -476,10 +482,10 @@ fn main() -> ! {
 
     let mut flash = FlashStorage::new(peripherals.FLASH);
     let mut active_slot = "unknown";
+    let mut ota_validated = false;
     {
         let mut pt_buf = [0u8; PARTITION_TABLE_MAX_LEN];
         if let Ok(mut ota) = OtaUpdater::new(&mut flash, &mut pt_buf) {
-            let _ = ota.set_current_ota_state(OtaImageState::Valid);
             if let Ok(part) = ota.selected_partition() {
                 active_slot = match part {
                     esp_bootloader_esp_idf::partitions::AppPartitionSubType::Ota0 => "app0",
@@ -508,9 +514,10 @@ fn main() -> ! {
     let sw_int = SoftwareInterruptControl::new(peripherals.SW_INTERRUPT);
     esp_rtos::start(timg0.timer0, sw_int.software_interrupt0);
 
-    let radio_ctrl = esp_radio::init().expect("esp_radio::init");
+    static RADIO_CTRL: StaticCell<esp_radio::Controller<'static>> = StaticCell::new();
+    let radio_ctrl = RADIO_CTRL.init(esp_radio::init().expect("esp_radio::init"));
     let (mut wifi_ctrl, interfaces) =
-        esp_radio::wifi::new(&radio_ctrl, peripherals.WIFI, WifiConfig::default())
+        esp_radio::wifi::new(radio_ctrl, peripherals.WIFI, WifiConfig::default())
             .expect("wifi::new");
 
     let client_cfg = ModeConfig::Client(
@@ -530,6 +537,11 @@ fn main() -> ! {
 
     let mut device: WifiDevice<'_> = interfaces.sta;
     let mac = device.mac_address();
+
+    // BLE GATT (Open-DMT99) eşzamanlı başlat
+    if let Ok(ble_conn) = BleConnector::new(radio_ctrl, peripherals.BT, Default::default()) {
+        let _ = spawner.spawn(ble::ble_task(ble_conn, mac));
+    }
     let rng = Rng::new();
     let mut iface_cfg = IfaceConfig::new(HardwareAddress::Ethernet(EthernetAddress(mac)));
     iface_cfg.random_seed = ((rng.random() as u64) << 32) | (rng.random() as u64);
@@ -604,10 +616,21 @@ fn main() -> ! {
                         meter.flags = u_rx[6];
                         meter.battery = u_rx[7];
                         meter.value = i32::from_le_bytes([u_rx[8], u_rx[9], u_rx[10], u_rx[11]]);
+                        let mut bp = [0u8; 16];
+                        bp[0] = meter.st;
+                        bp[1] = meter.mode;
+                        bp[2] = meter.unit;
+                        bp[3] = meter.decimals;
+                        bp[4] = meter.flags;
+                        bp[5] = meter.battery;
+                        bp[6..10].copy_from_slice(&meter.value.to_le_bytes());
+                        bp[10..14].copy_from_slice(&meter.rx_count.to_le_bytes());
+                        ble::update_shared_meter(bp);
                         let rc = u_rx[12];
                         if rc != 0 || seen_radio_cfg {
                             seen_radio_cfg = true;
                             meter.radio_cfg = rc;
+                            ble::set_ble_enabled((rc & 2) != 0);
                             let want_wifi = (rc & 1) != 0;
                             if want_wifi != wifi_active {
                                 wifi_active = want_wifi;
@@ -656,6 +679,13 @@ fn main() -> ! {
             });
             if let Some(router) = cfg.router {
                 let _ = iface.routes_mut().add_default_ipv4_route(router);
+            }
+            if !ota_validated {
+                let mut pt_buf = [0u8; PARTITION_TABLE_MAX_LEN];
+                if let Ok(mut ota) = OtaUpdater::new(&mut flash, &mut pt_buf) {
+                    let _ = ota.set_current_ota_state(OtaImageState::Valid);
+                }
+                ota_validated = true;
             }
         }
 
@@ -1013,5 +1043,6 @@ fn main() -> ! {
         if sock.state() == tcp::State::CloseWait {
             sock.close();
         }
+        embassy_time::Timer::after_millis(2).await;
     }
 }
