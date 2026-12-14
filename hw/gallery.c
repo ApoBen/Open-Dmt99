@@ -401,10 +401,18 @@ void console_run(const ui_t *u, uint16_t *band_px) {
 
     while (keys_raw()) sys_feed();
 
+    link_reset_pad();
+    uint8_t prev_rpad = 0;
     for (;;) {
         uint32_t t = now_ms();
         sys_feed();
+        uint8_t rpad = link_poll_pad();
+        uint8_t rdown = rpad & (uint8_t)~prev_rpad;
+        prev_rpad = rpad;
         uint8_t down = keys_step(&ks, keys_raw(), t);
+        if (rdown & (1u << 4)) down |= GK_HOLD;
+        if (rdown & (1u << 5)) down |= GK_NCV;
+        if (rdown & ((1u << 0) | (1u << 3))) down |= GK_V;
         if (down & (GK_POWER | GK_AUTO)) return;
         if (down & GK_HOLD) { sel = (uint8_t)((sel + count - 1u) % count); quick_beep(u->set.buzzer != 0, 15); dirty = true; }
         if (down & GK_NCV)  { sel = (uint8_t)((sel + 1u) % count); quick_beep(u->set.buzzer != 0, 15); dirty = true; }

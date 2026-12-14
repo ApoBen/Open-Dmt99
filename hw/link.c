@@ -266,15 +266,17 @@ void link_reset_pad(void) { remote_pad = 0; t_last_pad = 0; }
 uint8_t link_poll_pad(void) {
     if (!link_ready) return 0;
     uint32_t now = now_ms();
-    if (now - t_last_pad < 25u) return remote_pad; // ~40 Hz senkron sorgu
+    if (now - t_last_pad < 30u) return remote_pad; // ~33 Hz senkron sorgu
     t_last_pad = now;
-    // ESP32'den anlık gamepad durumunu iste (0xA6) ve 3 ms içinde [0xA5, pad, ~pad] cevabını al
+    // Bit-bang zamanlamasını USART1 kesmesinden koru ve 8 ms pencereyle ESP32 cevabını yakala
+    __asm__ volatile("csrci mstatus, 8");
     tx_byte_inline(0xA6u);
     uint8_t h = 0, p = 0, inv = 0;
-    if (rx_byte_inline(&h, 54000u) && h == 0xA5u &&
+    if (rx_byte_inline(&h, 144000u) && h == 0xA5u &&
         rx_byte_inline(&p, 36000u) &&
         rx_byte_inline(&inv, 36000u) && (uint8_t)(p ^ inv) == 0xFFu) {
         remote_pad = p;
     }
+    __asm__ volatile("csrsi mstatus, 8");
     return remote_pad;
 }
