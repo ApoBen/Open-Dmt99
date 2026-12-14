@@ -75,6 +75,7 @@ int main(void) {
     ui_key(&u, KEY_DOWN); ui_key(&u, KEY_LEFT); assert(u.sel == MI_BUZZER && u.set.buzzer == 0);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_VIEW && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_LIST && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_GRAPH && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_MAIN);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_RES_CODE && ui_key(&u, KEY_RIGHT) && u.set.res_code == 1 && ui_key(&u, KEY_LEFT) && u.set.res_code == 0);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_AHOLD && u.set.ahold_s == 1 && ui_key(&u, KEY_RIGHT) && u.set.ahold_s == 2 && ui_key(&u, KEY_LEFT) && ui_key(&u, KEY_LEFT) && u.set.ahold_s == 5 && ui_key(&u, KEY_RIGHT) && u.set.ahold_s == 1);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_WIFI && ui_key(&u, KEY_LEFT) && u.set.wifi_en == 0 && ui_key(&u, KEY_RIGHT) && u.set.wifi_en == 1);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_BLE && ui_key(&u, KEY_LEFT) && u.set.ble_en == 0 && ui_key(&u, KEY_RIGHT) && u.set.ble_en == 1);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_GALLERY);
@@ -125,14 +126,16 @@ int main(void) {
     ui_ahold_set(&u, true); assert(u.ahold_st == 1);
     reading_t r5 = rd(500, 2, MD_VDC, UN_V); // 5.00 V
     feed(r5, 4900);
-    assert(!ui_ahold_feed(&u, &r5));
-    assert(!ui_ahold_feed(&u, &r5));
-    assert(ui_ahold_feed(&u, &r5) && u.ahold_st == 2); // 3. kararlı örnekte kilitlendi
-    assert(!ui_ahold_feed(&u, &r5)); // aynı değerde tekrar biplemez
+    assert(!ui_ahold_feed(&u, &r5, 4900));
+    assert(!ui_ahold_feed(&u, &r5, 5400)); // varsayılan 1 sn dolmadı
+    assert(ui_ahold_feed(&u, &r5, 5900) && u.ahold_st == 2); // 1 sn kararlı: kilitlendi
+    assert(!ui_ahold_feed(&u, &r5, 6000)); // aynı değerde tekrar biplemez
     ol.mode = MD_VDC; feed(ol, 5000); val(5000, "5.00"); // prob çekilince 5.00 V tutulur
     reading_t r12 = rd(1200, 2, MD_VDC, UN_V); // 12.00 V yeni ölçüm
-    assert(!ui_ahold_feed(&u, &r12) && !ui_ahold_feed(&u, &r12) && ui_ahold_feed(&u, &r12));
+    assert(!ui_ahold_feed(&u, &r12, 6100) && !ui_ahold_feed(&u, &r12, 6600) && ui_ahold_feed(&u, &r12, 7100));
     val(5500, "12.00");
+    ui_ahold_set(&u, true); u.set.ahold_s = 3; feed(r5, 8000);
+    assert(!ui_ahold_feed(&u, &r5, 8000) && !ui_ahold_feed(&u, &r5, 10900) && ui_ahold_feed(&u, &r5, 11000)); // 3 sn ayarı
     ui_ahold_set(&u, false); assert(u.ahold_st == 0);
     puts("test_state OK");
 }

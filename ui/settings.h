@@ -18,8 +18,9 @@ typedef struct {
     uint8_t wifi_en;           // 0/1: ESP32 Wi-Fi (Web/OTA/PC)
     uint8_t ble_en;            // 0/1: ESP32 BLE GATT (Mobil/Düşük güç)
     uint8_t res_code;          // 0/1: Direnç modunda 4-bant renk kodu (varsayılan 0: kapalı)
+    uint8_t ahold_s;           // 1..5: Oto-Tut için değerin kararlı kalması gereken süre (sn)
 } settings_t;
-void settings_default(settings_t *s); // 0,0,0, 70, 15, 1, 1, 0, 0, 0, 1, 1
+void settings_default(settings_t *s); // 0,0,0, 70, 15, 1, 1, 0, 0, 0, 1, 1, 0, 1
 void settings_pack(const settings_t *s, uint8_t out[SETTINGS_SIZE]);
 // Sürüm, CRC veya herhangi bir alan geçersizse s varsayılana döner ve false verir.
 bool settings_unpack(settings_t *s, const uint8_t in[SETTINGS_SIZE]);

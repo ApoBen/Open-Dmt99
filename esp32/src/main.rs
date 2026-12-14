@@ -49,7 +49,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.7.4";
+const FW_VER: &str = "0.7.5";
 const WIFI_CFG_OFF: u32 = 0x009000; // NVS partition sector for BLE-provisioned Wi-Fi credentials
 
 fn load_wifi_cfg(flash: &mut FlashStorage<'_>) -> (String, String) {
@@ -225,6 +225,7 @@ struct MeterState {
     radio_cfg: u8, // bit0: wifi_en, bit1: ble_en (0 = legacy default -> both on)
     cfg1: u8,
     cfg2: u8,
+    cfg3: u8, // bit0-1: tema üst bitleri, bit2-4: Oto-Tut süresi (sn)
 }
 
 enum ReqKind {
@@ -736,7 +737,8 @@ async fn main(spawner: Spawner) {
                     let want = u16::from_le_bytes([u_rx[14], u_rx[15]]);
                     if crc16(&u_rx[..14]) == want {
                         meter.rx_count = meter.rx_count.wrapping_add(1);
-                        meter.st = u_rx[2];
+                        meter.st = u_rx[2] & 3;
+                        meter.cfg3 = u_rx[2] >> 2;
                         meter.mode = u_rx[3];
                         meter.unit = u_rx[4];
                         meter.decimals = u_rx[5];
@@ -753,7 +755,8 @@ async fn main(spawner: Spawner) {
                         bp[4] = meter.flags;
                         bp[5] = meter.battery;
                         bp[6..10].copy_from_slice(&meter.value.to_le_bytes());
-                        bp[10..14].copy_from_slice(&meter.rx_count.to_le_bytes());
+                        bp[10..12].copy_from_slice(&(meter.rx_count as u16).to_le_bytes());
+                        bp[12] = meter.cfg3;
                         bp[14] = meter.cfg1;
                         bp[15] = meter.cfg2;
                         ble::update_shared_meter(bp);
@@ -1161,7 +1164,7 @@ async fn main(spawner: Spawner) {
                     let mut resp = String::new();
                     let _ = write!(
                         resp,
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{{\"rx_count\":{},\"st\":{},\"mode\":{},\"unit\":{},\"decimals\":{},\"value\":{},\"flags\":{},\"battery\":{},\"cfg1\":{},\"cfg2\":{}}}\n",
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{{\"rx_count\":{},\"st\":{},\"mode\":{},\"unit\":{},\"decimals\":{},\"value\":{},\"flags\":{},\"battery\":{},\"cfg1\":{},\"cfg2\":{},\"cfg3\":{}}}\n",
                         meter.rx_count,
                         meter.st,
                         meter.mode,
@@ -1172,6 +1175,7 @@ async fn main(spawner: Spawner) {
                         meter.battery,
                         meter.cfg1,
                         meter.cfg2,
+                        meter.cfg3,
                     );
                     let _ = sock.send_slice(resp.as_bytes());
                     sock.close();

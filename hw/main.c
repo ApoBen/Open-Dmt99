@@ -158,7 +158,7 @@ static bool packets(void) {
             t_beep = now_ms();
         }
         if (!hold) { last = filt; have_last = true; }
-        if (ui_ahold_feed(&u, &filt)) { pattern = BEEP_KEY; t_beep = now_ms(); }
+        if (ui_ahold_feed(&u, &filt, now_ms())) { pattern = BEEP_KEY; t_beep = now_ms(); }
         last.hold = hold;
         ui_feed(&u, &last, now_ms());
         fed = true;
@@ -394,6 +394,8 @@ int main(void) {
                 u.set.view = lc.val; store_save(&u.set); force_redraw = true;
             } else if (lc.key == 13) {
                 u.set.ble_en = lc.val ? 1 : 0; store_save(&u.set);
+            } else if (lc.key == 14 && lc.val >= 1 && lc.val <= 5) {
+                u.set.ahold_s = lc.val; store_save(&u.set);
             }
             need_draw = true;
         }

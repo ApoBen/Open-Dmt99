@@ -18,7 +18,7 @@ typedef struct {
 } reading_t;
 enum { SCR_MAIN, SCR_GRAPH, SCR_MENU, SCR_CHARGE, SCR_INFO };
 enum { KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_OK };
-enum { MI_LANG, MI_THEME, MI_FONT, MI_BRIGHT, MI_OFF, MI_START, MI_SPLASH, MI_BUZZER, MI_VIEW, MI_RES_CODE, MI_WIFI, MI_BLE, MI_GALLERY, MI_GAMES, MI_INFO, MI_N };
+enum { MI_LANG, MI_THEME, MI_FONT, MI_BRIGHT, MI_OFF, MI_START, MI_SPLASH, MI_BUZZER, MI_VIEW, MI_RES_CODE, MI_AHOLD, MI_WIFI, MI_BLE, MI_GALLERY, MI_GAMES, MI_INFO, MI_N };
 #define UI_HIST 60
 #define UI_STALE_MS 2000
 // v4: kademeden bağımsız değer = value * 10^(4 - decimals)
@@ -41,7 +41,8 @@ typedef struct {
     int64_t charge_uas;           // akım modlarında işaretli yük (µA·s)
     uint32_t t_charge;            // son yük entegrasyon zamanı
     uint8_t ahold_st;             // 0: kapalı, 1: bekliyor (armed), 2: kilitli (latched)
-    uint8_t ahold_cnt;            // kararlı ardışık örnek sayacı
+    uint8_t ahold_cnt;            // 0: yok, 1: kararlı süre sayılıyor, 3/4: kilitlendi
+    uint32_t ahold_t0;            // kararlılığın başladığı an (ms)
     int32_t ahold_prev4;          // önceki örnek (v4)
     reading_t ahold_val;          // otomatik tutulan değer
 } ui_t;
@@ -57,7 +58,7 @@ bool ui_short(const ui_t *u, uint32_t now_ms);
 bool ui_hv(const ui_t *u, uint32_t now_ms);                         // yüksek voltaj uyarısı (>=60V DC / >=30V AC)
 void ui_rel_toggle(ui_t *u, uint32_t now_ms);                       // REL (bağıl ölçüm) aç/kapat
 void ui_ahold_set(ui_t *u, bool on);                                // Auto-HOLD aç/kapat
-bool ui_ahold_feed(ui_t *u, const reading_t *r);                    // yeni kilit yakalandıysa true döner
+bool ui_ahold_feed(ui_t *u, const reading_t *r, uint32_t now_ms);                    // yeni kilit yakalandıysa true döner
 void ui_charge_fmt(const ui_t *u, char out[12]);                    // mAh yük sayacı biçimlendirme
 void ui_value(const ui_t *u, uint32_t now_ms, char out[12]);        // "12.35", "OL", "----"
 bool ui_latched(const ui_t *u, uint32_t now_ms);                    // kapasitede eski değer soluk tutuluyor mu?

@@ -65,6 +65,8 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(VIEW_LIST, "Mod listeli", "Mode list") \
     X(VIEW_GRAPH, "Grafik", "Graph") \
     X(RES_CODE, "Direnç rengi", "Resistor code") \
+    X(AHOLD_TIME, "Oto-Tut süresi", "Auto-hold time") \
+    X(SEC, "sn", "s") \
     X(SL_VDC, "V DC", "V DC") \
     X(SL_VAC, "V AC", "V AC") \
     X(SL_RES, "Ω", "Ω") \

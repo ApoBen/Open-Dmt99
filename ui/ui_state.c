@@ -134,6 +134,7 @@ static void change(settings_t *s, int sel, int d) {
     case MI_BUZZER: s->buzzer = !s->buzzer; break;
     case MI_VIEW: s->view = wrap(s->view, d, VIEW_N); break;
     case MI_RES_CODE: s->res_code = !s->res_code; break;
+    case MI_AHOLD: s->ahold_s = (uint8_t)(wrap((uint8_t)(s->ahold_s - 1), d, 5) + 1); break;
     case MI_WIFI: s->wifi_en = !s->wifi_en; break;
     case MI_BLE: s->ble_en = !s->ble_en; break;
     default: break;
@@ -207,7 +208,7 @@ void ui_ahold_set(ui_t *u, bool on) {
     u->ahold_cnt = 0;
 }
 
-bool ui_ahold_feed(ui_t *u, const reading_t *r) {
+bool ui_ahold_feed(ui_t *u, const reading_t *r, uint32_t now) {
     if (!u->ahold_st) return false;
     if (r->st != RD_OK) { u->ahold_cnt = 0; return false; }
     int32_t v4 = (int32_t)to4(r);
@@ -217,6 +218,7 @@ bool ui_ahold_feed(ui_t *u, const reading_t *r) {
     if (u->ahold_cnt == 0) {
         u->ahold_prev4 = v4;
         u->ahold_cnt = 1;
+        u->ahold_t0 = now;
         return false;
     }
     int32_t diff = v4 > u->ahold_prev4 ? v4 - u->ahold_prev4 : u->ahold_prev4 - v4;
@@ -224,7 +226,7 @@ bool ui_ahold_feed(ui_t *u, const reading_t *r) {
     if (tol < 50) tol = 50;
     if (diff <= tol) {
         u->ahold_prev4 = v4;
-        if (u->ahold_cnt < 3) u->ahold_cnt++;
+        if (u->ahold_cnt == 1 && now - u->ahold_t0 >= (uint32_t)u->set.ahold_s * 1000u) u->ahold_cnt = 3;
         if (u->ahold_cnt == 3) {
             bool changed = u->ahold_st != 2 || u->ahold_val.mode != r->mode ||
                            u->ahold_val.unit != r->unit ||
@@ -237,6 +239,7 @@ bool ui_ahold_feed(ui_t *u, const reading_t *r) {
     } else {
         u->ahold_prev4 = v4;
         u->ahold_cnt = 1;
+        u->ahold_t0 = now;
     }
     return false;
 }

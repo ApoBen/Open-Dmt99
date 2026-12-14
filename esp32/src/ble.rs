@@ -10,7 +10,7 @@ use trouble_host::prelude::*;
 
 /// Paylaşılan canlı ölçüm paketi (16 bayt):
 /// [0] st, [1] mode, [2] unit, [3] decimals, [4] flags, [5] battery,
-/// [6..10] value (i32 LE), [10..14] rx_count (u32 LE), [14..16] 0
+/// [6..10] value (i32 LE), [10..12] rx_count (u16 LE), [12] cfg3 (tema üst bitleri | Oto-Tut sn << 2), [13] 0, [14] cfg1, [15] cfg2
 pub static SHARED_METER: Mutex<RefCell<[u8; 16]>> = Mutex::new(RefCell::new([0u8; 16]));
 pub static PENDING_CMD: Mutex<RefCell<Option<([u8; 64], usize)>>> = Mutex::new(RefCell::new(None));
 pub static BLE_ENABLED: AtomicBool = AtomicBool::new(true);
