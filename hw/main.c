@@ -109,6 +109,7 @@ static void poll(void) {
     static bool sounding; // ses süresi ekran çiziminden bağımsız
     bool s = u.set.buzzer && u.screen != SCR_CHARGE && (cont_on || (live && t / 100 % 2) || beep_on(&u.set, pattern, t - t_beep));
     if (s != sounding) beep_set(sounding = s);
+    if (u.screen == SCR_CHARGE) usb_disk_poll();
 }
 static bool packets(void) {
     bool fed = false;
@@ -280,6 +281,7 @@ int main(void) {
             if (down & K_A) request(next_of(a_ids, sizeof a_ids));
             if ((k.down & K_NCV) && held >= 600 && !long_done) {
                 long_done = true;
+                beep_set(false);
                 bool ok = w25q_save_screenshot(&u, t, band_px);
                 ss_border_flash(ok ? 0xFFFFu : 0xF800u);
                 if (ok) { pattern = BEEP_SHORT; t_beep = now_ms(); }
@@ -325,7 +327,7 @@ int main(void) {
         }
         if (need_draw) { need_draw = false; t_last_draw = t; draw(0, false); }
         link_cmd_t lc;
-        if (link_poll(&u, t, band_px, &lc) && u.screen != SCR_CHARGE) {
+        if (u.screen != SCR_CHARGE && link_poll(&u, t, band_px, &lc)) {
             if (lc.key == 1 && (lc.val == ID_AUTO || lc.val == ID_CONT || (lc.val >= 0x09 && lc.val <= 0x16))) {
                 request(lc.val);
             } else if (lc.key == 2 && lc.val < 4) {

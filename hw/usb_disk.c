@@ -298,7 +298,7 @@ void usb_disk_poll(void) {
     uint8_t ep  = st_reg & 0x0Fu;
     U_INT_FG = 0x02u;
 
-    if (tok == 0x30u && ep == 0) {
+    if (tok == 0x30u) { // SETUP (always EP0; CH32V303 INT_ST low nibble can be 0xE)
         setup_type = ep0_buf[0]; setup_req = ep0_buf[1];
         uint16_t wval = (uint16_t)ep0_buf[2] | ((uint16_t)ep0_buf[3] << 8);
         uint16_t wlen = (uint16_t)ep0_buf[6] | ((uint16_t)ep0_buf[7] << 8);
