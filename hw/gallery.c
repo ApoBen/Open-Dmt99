@@ -155,8 +155,9 @@ static void run_nes_emulator(uint16_t *band_px, const uint8_t *rom, uint32_t len
 
         nes_frame(&g_nes, pad);
         if (sound_on) beep_freq(g_nes.audio_hz);
-        // 60 Hz oyun fiziği + 30 FPS ekran (sadece 256px aktif alan -> 0 kasma!)
-        if ((fcnt++ & 1u) == 0u) {
+        // 60 Hz gerçek oyun hızı + 20-30 FPS akıcı çizim (3 karede 1 LCD -> kasma biter!)
+        if (++fcnt >= 3u) {
+            fcnt = 0;
             for (int y = 0; y < LCD_H; y += BAND_H) {
                 band_t b = {band_px, y, BAND_H};
                 nes_draw(&g_nes, &b);

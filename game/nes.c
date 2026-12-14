@@ -849,6 +849,7 @@ int nes_cpu_step(nes_t *n) {
     return (int)(n->cycles - c0);
 }
 
+__attribute__((optimize("O2")))
 void nes_frame(nes_t *n, uint8_t pad) {
     if (!n->loaded) return;
     n->pad = pad;
@@ -898,6 +899,7 @@ void nes_frame(nes_t *n, uint8_t pad) {
     n->audio_hz = hz;
 }
 
+__attribute__((optimize("O2")))
 void nes_draw(const nes_t *n, band_t *b) {
     uint16_t backdrop = nes_pal565[n->pal[0] & 0x3F];
     bool show_bg = (n->ppumask & 0x08) != 0;
