@@ -71,11 +71,13 @@ static bool stage_nes_to_xip(const ui_t *u, uint16_t *band_px, uint8_t slot, uin
 
     w25q_read_bytes(src_base, buf, 256u);
     if (buf[0] != 'N' || buf[1] != 'E' || buf[2] != 'S' || buf[3] != 0x1Au) return false;
-    bool same = (memcmp((const void *)NES_XIP_BASE, buf, 256u) == 0);
-    if (same && size > 256u) {
-        uint32_t tail = (size - 256u) & ~255u;
-        w25q_read_bytes(src_base + tail, buf, 256u);
-        same = (memcmp((const void *)(NES_XIP_BASE + tail), buf, 256u) == 0);
+    // Tüm ROM'u XIP Flash ile tam karşılaştır (1 bayt bile farklıysa yeniden yaz!)
+    bool same = true;
+    for (uint32_t off = 0; off < size; off += 256u) {
+        sys_feed();
+        uint32_t chk = (size - off) < 256u ? (size - off) : 256u;
+        w25q_read_bytes(src_base + off, buf, chk);
+        if (memcmp((const void *)(NES_XIP_BASE + off), buf, chk) != 0) { same = false; break; }
     }
     if (same) return true;
 

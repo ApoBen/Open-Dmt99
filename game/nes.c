@@ -857,6 +857,9 @@ void nes_frame(nes_t *n, uint8_t pad) {
     // Visible frame (~27,507 NTSC CPU cycles) + Sprite 0 Hit ($2002 bit 6)
     n->ppustatus &= (uint8_t)~0xC0u;
     bool can_s0 = ((n->ppumask & 0x18u) == 0x18u) && (n->oam[0] < 239u);
+    n->split_y = can_s0 ? (uint8_t)(n->oam[0] + 8u) : 0u;
+    n->top_scroll_x = n->scroll_x;
+    n->top_nt = (uint8_t)(n->ppuctrl & 3u);
     uint32_t s0_cyc = n->cycles + (uint32_t)(n->oam[0] + 1u) * 114u;
     bool s0_done = false;
     uint32_t target = n->cycles + 27507u;
@@ -921,16 +924,19 @@ void nes_draw(const nes_t *n, band_t *b) {
                 bg_pix[x] = 0;
             }
         } else {
+            bool in_top = (n->split_y > 0 && y < (int)n->split_y);
+            uint8_t cur_sx = in_top ? n->top_scroll_x : n->scroll_x;
+            uint8_t cur_nt = in_top ? n->top_nt : base_nt;
             int wy = y + n->scroll_y;
-            uint8_t nt_y = (uint8_t)((base_nt >> 1) & 1);
+            uint8_t nt_y = (uint8_t)((cur_nt >> 1) & 1);
             if (wy >= 240) { wy -= 240; nt_y ^= 1; }
             int tile_y = wy >> 3;
             int fine_y = wy & 7;
 
             int x = 0;
             while (x < NES_SCREEN_W) {
-                int wx = x + n->scroll_x;
-                uint8_t nt_x = (uint8_t)(base_nt & 1);
+                int wx = x + cur_sx;
+                uint8_t nt_x = (uint8_t)(cur_nt & 1);
                 if (wx >= 256) { wx -= 256; nt_x ^= 1; }
                 int tile_x = wx >> 3;
                 int fine_x = wx & 7;
