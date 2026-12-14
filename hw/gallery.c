@@ -385,7 +385,7 @@ static void draw_console(const ui_t *u, uint16_t *band_px, const con_item_t *ite
         // Alt iki satır: hem menü hem NES tuş rehberi
         gfx_rect(&b, 0, 192, LCD_W, 48, T->pan);
         gfx_rect(&b, 0, 192, LCD_W, 1, T->line);
-        gfx_text(&b, &F->s, 8, 209, "V:Oyna  mA:Sil  AUTO/PWR:Multimetre", T->fg, T->pan);
+        gfx_text(&b, &F->s, 8, 209, "V:Oyna  mA:Sil  AUTO/PWR:Geri", T->fg, T->pan);
         gfx_text(&b, &F->s, 8, 229, "NES: AUTO=A  AUTO+HOLD=START  +NCV=B", T->dim, T->pan);
         lcd_rect(0, y, LCD_W, BAND_H, band_px, LCD_W);
     }

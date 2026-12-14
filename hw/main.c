@@ -236,11 +236,6 @@ int main(void) {
     link_init();
     store_load(&set);
     ui_init(&u, &set);
-    // V + POWER açılış kısayolu: multimetreden bağımsız Retro Oyun Konsolu (NES + VOLT-DOOM)
-    if (keys_raw() & K_V) {
-        bl_set(set.brightness);
-        console_run(&u, band_px);
-    }
     u.battery = battery_percent(battery_mv());
     uint32_t t0 = now_ms(), t_bat = t0, ms;
     while ((ms = now_ms() - t0) < 1000) { draw(ms, true); bl_set(set.brightness); }
@@ -300,8 +295,13 @@ int main(void) {
                 u.screen = SCR_MAIN;
                 released = false;
                 need_draw = true;
-            } else if (u.screen == SCR_MENU && u.sel == MI_GALLERY && (down & (K_V | K_A))) {
-                gallery_run(&u, band_px);
+            } else if (u.screen == SCR_MENU && (u.sel == MI_GALLERY || u.sel == MI_GAMES) && (down & (K_V | K_A))) {
+                uart_command(0x0C); // Sessiz DC V: galeri/oyun sırasında ASIC buzzer'ı ötmesin
+                if (u.sel == MI_GALLERY) gallery_run(&u, band_px);
+                else console_run(&u, band_px);
+                while (keys_raw()) sys_feed();
+                k = (keys_t){0};
+                uart_command(wire_id(id)); // Eski ölçüm moduna dön
                 force_redraw = true;
                 released = false;
                 need_draw = true;
