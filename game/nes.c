@@ -871,6 +871,11 @@ void nes_frame(nes_t *n, uint8_t pad) {
         }
     }
 
+    // VBlank NMI'si HUD için scroll'u 0'a ezmeden önce oyun dünyasının gerçek scroll'unu yakala!
+    n->world_scroll_x = n->scroll_x;
+    n->world_scroll_y = n->scroll_y;
+    n->world_nt = (uint8_t)(n->ppuctrl & 3u);
+
     // VBlank (~2,273 NTSC CPU cycles)
     n->ppustatus |= 0x80u;
     if (n->ppuctrl & 0x80u) {
@@ -899,7 +904,6 @@ void nes_draw(const nes_t *n, band_t *b) {
     bool show_sp = (n->ppumask & 0x10) != 0;
     uint16_t bg_pat = (n->ppuctrl & 0x10) ? 0x1000 : 0x0000;
     uint16_t sp_pat = (n->ppuctrl & 0x08) ? 0x1000 : 0x0000;
-    uint8_t base_nt = (uint8_t)(n->ppuctrl & 3);
 
     for (int ry = 0; ry < b->h; ry++) {
         int y = b->y0 + ry;
@@ -925,9 +929,10 @@ void nes_draw(const nes_t *n, band_t *b) {
             }
         } else {
             bool in_top = (n->split_y > 0 && y < (int)n->split_y);
-            uint8_t cur_sx = in_top ? n->top_scroll_x : n->scroll_x;
-            uint8_t cur_nt = in_top ? n->top_nt : base_nt;
-            int wy = y + n->scroll_y;
+            uint8_t cur_sx = in_top ? n->top_scroll_x : n->world_scroll_x;
+            uint8_t cur_sy = in_top ? 0u : n->world_scroll_y;
+            uint8_t cur_nt = in_top ? n->top_nt : n->world_nt;
+            int wy = y + cur_sy;
             uint8_t nt_y = (uint8_t)((cur_nt >> 1) & 1);
             if (wy >= 240) { wy -= 240; nt_y ^= 1; }
             int tile_y = wy >> 3;

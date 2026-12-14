@@ -122,7 +122,14 @@ static void run_nes_emulator(uint16_t *band_px, const uint8_t *rom, uint32_t len
         return;
     }
     while (keys_raw()) sys_feed();
+    // Sol/sağ 32px çerçeveyi 1 kez çiz, oyun döngüsünde sadece 256px oyun alanını yenile!
+    for (int i = 0; i < LCD_W * BAND_H; i++) band_px[i] = 0x0841u;
+    for (int y = 0; y < LCD_H; y += BAND_H) {
+        lcd_rect(0, y, LCD_W, BAND_H, band_px, LCD_W);
+        sys_feed();
+    }
     uint32_t next_frame = now_ms();
+    uint32_t fcnt = 0;
     for (;;) {
         uint32_t now = now_ms();
         if ((int32_t)(now - next_frame) < 0) { sys_feed(); continue; }
@@ -148,11 +155,14 @@ static void run_nes_emulator(uint16_t *band_px, const uint8_t *rom, uint32_t len
 
         nes_frame(&g_nes, pad);
         if (sound_on) beep_freq(g_nes.audio_hz);
-        for (int y = 0; y < LCD_H; y += BAND_H) {
-            band_t b = {band_px, y, BAND_H};
-            nes_draw(&g_nes, &b);
-            lcd_band(&b);
-            sys_feed();
+        // 60 Hz oyun fiziği + 30 FPS ekran (sadece 256px aktif alan -> 0 kasma!)
+        if ((fcnt++ & 1u) == 0u) {
+            for (int y = 0; y < LCD_H; y += BAND_H) {
+                band_t b = {band_px, y, BAND_H};
+                nes_draw(&g_nes, &b);
+                lcd_rect(NES_X_OFF, y, NES_SCREEN_W, BAND_H, band_px + NES_X_OFF, LCD_W);
+                sys_feed();
+            }
         }
     }
     beep_freq(0);

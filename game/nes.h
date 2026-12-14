@@ -72,6 +72,7 @@ typedef struct {
     uint8_t p1_vol, p2_vol, p1_len, p2_len, apu_en;
     // Sprite-0 mid-frame scroll split (HUD sabit, oyun dünyası kayar)
     uint8_t split_y, top_scroll_x, top_nt;
+    uint8_t world_scroll_x, world_scroll_y, world_nt;
 } nes_t;
 
 extern const uint8_t nes_builtin_rom[];
