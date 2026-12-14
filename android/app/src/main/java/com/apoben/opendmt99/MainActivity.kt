@@ -707,6 +707,14 @@ private fun LiveMeterTab(
             }
         }
 
+        // Direnç modunda otomatik 4-Bant Renk Kodu + E24 + SMD Kartı
+        val resInfo = remember(reading.mode, reading.st, reading.unit, reading.rawValue, reading.decimals) {
+            computeResistorInfo(reading)
+        }
+        if (resInfo != null) {
+            ResistorCodeCard(resInfo)
+        }
+
         // Tek Şerit MİN / ORT / MAKS Tablosu
         Row(
             modifier = Modifier
@@ -1641,5 +1649,169 @@ private fun PadHoldButton(
             maxLines = 1,
             softWrap = false
         )
+    }
+}
+
+private data class ResBand(val name: String, val color: Color)
+private data class ResistorInfo(
+    val stdLabel: String,
+    val diffPct: Double,
+    val smdCode: String,
+    val bands: List<ResBand>
+)
+
+private val RES_DIGIT_BANDS = arrayOf(
+    ResBand("Siyah", Color(0xFF1A1A1A)),
+    ResBand("Kahverengi", Color(0xFF7B3F00)),
+    ResBand("Kırmızı", Color(0xFFD32F2F)),
+    ResBand("Turuncu", Color(0xFFF57C00)),
+    ResBand("Sarı", Color(0xFFFBC02D)),
+    ResBand("Yeşil", Color(0xFF388E3C)),
+    ResBand("Mavi", Color(0xFF1976D2)),
+    ResBand("Mor", Color(0xFF7B1FA2)),
+    ResBand("Gri", Color(0xFF757575)),
+    ResBand("Beyaz", Color(0xFFF5F5F5))
+)
+private val RES_GOLD = ResBand("Altın", Color(0xFFD4AF37))
+private val RES_SILVER = ResBand("Gümüş", Color(0xFFB0BEC5))
+private val E24_BASE = intArrayOf(
+    10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30,
+    33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91
+)
+
+private fun computeResistorInfo(r: MeterReading): ResistorInfo? {
+    if (r.mode != 5 || r.st != 1) return null
+    val v = r.numericValue ?: return null
+    val ohms = when (r.unit) {
+        6 -> v
+        7 -> v * 1_000.0
+        8 -> v * 1_000_000.0
+        else -> return null
+    }
+    if (ohms < 0.8 || ohms > 12_000_000.0) return null
+
+    var bestVal = 10.0
+    var bestErr = Double.MAX_VALUE
+    var bestD1 = 1
+    var bestD2 = 0
+    var bestMul = 0
+    for (exp in -1..5) {
+        val mul = Math.pow(10.0, exp.toDouble())
+        for (b in E24_BASE) {
+            val cand = b * mul
+            val err = kotlin.math.abs(ohms - cand) / cand
+            if (err < bestErr) {
+                bestErr = err
+                bestVal = cand
+                bestD1 = b / 10
+                bestD2 = b % 10
+                bestMul = exp
+            }
+        }
+    }
+    val diffPct = ((ohms - bestVal) / bestVal) * 100.0
+    val mulBand = when (bestMul) {
+        -2 -> RES_SILVER
+        -1 -> RES_GOLD
+        in 0..9 -> RES_DIGIT_BANDS[bestMul]
+        else -> RES_DIGIT_BANDS[0]
+    }
+    val stdLabel = when {
+        bestVal >= 1_000_000.0 -> {
+            val m = bestVal / 1_000_000.0
+            if (m == m.toLong().toDouble()) "${m.toLong()} MΩ" else String.format(Locale.US, "%.1f MΩ", m)
+        }
+        bestVal >= 1_000.0 -> {
+            val k = bestVal / 1_000.0
+            if (k == k.toLong().toDouble()) "${k.toLong()} kΩ" else String.format(Locale.US, "%.1f kΩ", k)
+        }
+        bestVal < 10.0 -> String.format(Locale.US, "%.1f Ω", bestVal)
+        else -> "${bestVal.toLong()} Ω"
+    }
+    val smdCode = if (bestMul < 0) "${bestD1}R${bestD2}" else "$bestD1$bestD2$bestMul"
+    return ResistorInfo(
+        stdLabel = stdLabel,
+        diffPct = diffPct,
+        smdCode = smdCode,
+        bands = listOf(RES_DIGIT_BANDS[bestD1], RES_DIGIT_BANDS[bestD2], mulBand, RES_GOLD)
+    )
+}
+
+@Composable
+private fun ResistorCodeCard(info: ResistorInfo) {
+    val diffStr = String.format(Locale.US, "%+.1f%%", info.diffPct)
+    val diffCol = if (kotlin.math.abs(info.diffPct) <= 5.0) SignalGreen else AmberHold
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(PanelBg)
+            .border(1.dp, HairlineHi, RoundedCornerShape(6.dp))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("E24 ${info.stdLabel}", color = CyanTrace, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text(diffStr, color = diffCol, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            }
+            Text("SMD ${info.smdCode} · ±5%", color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        }
+        // Vektör 4-Bant Direnç Gövdesi
+        Canvas(modifier = Modifier.fillMaxWidth().height(26.dp)) {
+            val w = size.width
+            val h = size.height
+            val bodyL = w * 0.14f
+            val bodyR = w * 0.86f
+            val bodyW = bodyR - bodyL
+            // Metal bacaklar
+            drawLine(Color(0xFF90A4AE), Offset(0f, h / 2f), Offset(bodyL, h / 2f), strokeWidth = 3.dp.toPx())
+            drawLine(Color(0xFF90A4AE), Offset(bodyR, h / 2f), Offset(w, h / 2f), strokeWidth = 3.dp.toPx())
+            // Direnç gövdesi (bej/krem)
+            drawRoundRect(
+                color = Color(0xFFD7C29E),
+                topLeft = Offset(bodyL, 2f),
+                size = Size(bodyW, h - 4f),
+                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+            )
+            // 4 Renk Bandı
+            val xs = floatArrayOf(0.16f, 0.34f, 0.52f, 0.78f)
+            val bw = bodyW * 0.085f
+            info.bands.forEachIndexed { idx, band ->
+                drawRect(
+                    color = band.color,
+                    topLeft = Offset(bodyL + bodyW * xs[idx], 2f),
+                    size = Size(bw, h - 4f)
+                )
+            }
+            drawRoundRect(
+                color = Color(0xFF5D4037),
+                topLeft = Offset(bodyL, 2f),
+                size = Size(bodyW, h - 4f),
+                cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                style = Stroke(width = 1.dp.toPx())
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            info.bands.forEach { b ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(b.color)
+                            .border(0.5.dp, HairlineHi, RoundedCornerShape(2.dp))
+                    )
+                    Text(b.name, color = InkMain, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                }
+            }
+        }
     }
 }
