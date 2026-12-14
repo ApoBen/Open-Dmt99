@@ -66,6 +66,10 @@ typedef struct {
     uint8_t mirror_v;      // 1 = vertical mirroring, 0 = horizontal
     bool use_builtin;
     bool loaded;
+
+    // Minimal 1-bit APU (Pulse 1 & 2 -> PWM buzzer frekansı)
+    uint16_t p1_timer, p2_timer, audio_hz;
+    uint8_t p1_vol, p2_vol, p1_len, p2_len, apu_en;
 } nes_t;
 
 extern const uint8_t nes_builtin_rom[];

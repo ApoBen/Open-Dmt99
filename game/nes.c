@@ -426,6 +426,18 @@ static void nes_cpu_write(nes_t *n, uint16_t addr, uint8_t val) {
         }
         return;
     }
+    if (addr == 0x4000) { n->p1_vol = (uint8_t)(val & 0x0Fu); return; }
+    if (addr == 0x4002) { n->p1_timer = (uint16_t)((n->p1_timer & 0x0700u) | val); return; }
+    if (addr == 0x4003) { n->p1_timer = (uint16_t)((n->p1_timer & 0x00FFu) | (((uint16_t)(val & 7u)) << 8)); n->p1_len = 12; return; }
+    if (addr == 0x4004) { n->p2_vol = (uint8_t)(val & 0x0Fu); return; }
+    if (addr == 0x4006) { n->p2_timer = (uint16_t)((n->p2_timer & 0x0700u) | val); return; }
+    if (addr == 0x4007) { n->p2_timer = (uint16_t)((n->p2_timer & 0x00FFu) | (((uint16_t)(val & 7u)) << 8)); n->p2_len = 12; return; }
+    if (addr == 0x4015) {
+        n->apu_en = (uint8_t)(val & 3u);
+        if (!(n->apu_en & 1u)) n->p1_len = 0;
+        if (!(n->apu_en & 2u)) n->p2_len = 0;
+        return;
+    }
     if (addr == 0x4014) { // OAM DMA
         uint16_t base = (uint16_t)((uint16_t)val << 8);
         for (int i = 0; i < 256; i++) {
@@ -842,22 +854,40 @@ void nes_frame(nes_t *n, uint8_t pad) {
     n->pad = pad;
     if (n->pad_strobe) n->pad_shift = pad;
 
-    // Visible frame (~27,507 NTSC CPU cycles)
-    n->ppustatus &= (uint8_t)~0x80;
+    // Visible frame (~27,507 NTSC CPU cycles) + Sprite 0 Hit ($2002 bit 6)
+    n->ppustatus &= (uint8_t)~0xC0u;
+    bool can_s0 = ((n->ppumask & 0x18u) == 0x18u) && (n->oam[0] < 239u);
+    uint32_t s0_cyc = n->cycles + (uint32_t)(n->oam[0] + 1u) * 114u;
+    bool s0_done = false;
     uint32_t target = n->cycles + 27507u;
     while ((int32_t)(target - n->cycles) > 0) {
         nes_cpu_step(n);
+        if (can_s0 && !s0_done && (int32_t)(n->cycles - s0_cyc) >= 0) {
+            n->ppustatus |= 0x40u;
+            s0_done = true;
+        }
     }
 
     // VBlank (~2,273 NTSC CPU cycles)
-    n->ppustatus |= 0x80;
-    if (n->ppuctrl & 0x80) {
+    n->ppustatus |= 0x80u;
+    if (n->ppuctrl & 0x80u) {
         nes_nmi(n);
     }
     target = n->cycles + 2273u;
     while ((int32_t)(target - n->cycles) > 0) {
         nes_cpu_step(n);
     }
+
+    // 1-bit PWM Buzzer için aktif Pulse kanal frekansını hesapla
+    uint16_t hz = 0;
+    if ((n->apu_en & 1u) && n->p1_len > 0 && n->p1_vol > 0 && n->p1_timer >= 8u && n->p1_timer < 2000u) {
+        hz = (uint16_t)(111861u / (uint32_t)(n->p1_timer + 1u));
+    } else if ((n->apu_en & 2u) && n->p2_len > 0 && n->p2_vol > 0 && n->p2_timer >= 8u && n->p2_timer < 2000u) {
+        hz = (uint16_t)(111861u / (uint32_t)(n->p2_timer + 1u));
+    }
+    if (n->p1_len > 0) n->p1_len--;
+    if (n->p2_len > 0) n->p2_len--;
+    n->audio_hz = hz;
 }
 
 void nes_draw(const nes_t *n, band_t *b) {

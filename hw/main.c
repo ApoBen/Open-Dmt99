@@ -218,6 +218,11 @@ int main(void) {
     link_init();
     store_load(&set);
     ui_init(&u, &set);
+    // V + POWER açılış kısayolu: multimetreden bağımsız Retro Oyun Konsolu (NES + VOLT-DOOM)
+    if (keys_raw() & K_V) {
+        bl_set(set.brightness);
+        console_run(&u, band_px);
+    }
     u.battery = battery_percent(battery_mv());
     uint32_t t0 = now_ms(), t_bat = t0, ms;
     while ((ms = now_ms() - t0) < 1000) { draw(ms, true); bl_set(set.brightness); }

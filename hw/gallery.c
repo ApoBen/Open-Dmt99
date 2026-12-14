@@ -4,6 +4,7 @@
 #include "sys.h"
 #include "w25q.h"
 #include "../game/nes.h"
+#include "../game/voltdoom.h"
 #include "../ui/fonts.h"
 #include "../ui/gfx.h"
 #include "../ui/theme.h"
@@ -20,14 +21,6 @@ enum { GK_AUTO = 1, GK_V = 2, GK_NCV = 4, GK_HOLD = 8, GK_A = 16, GK_POWER = 32 
 #define FL_ADDR      (*(volatile uint32_t *)(FL_BASE + 0x14u))
 
 static nes_t g_nes;
-
-enum { ITEM_NES = 0, ITEM_DEMO = 1, ITEM_BMP = 2 };
-typedef struct {
-    uint8_t kind;
-    uint8_t slot;
-    uint32_t size;
-    char label[16];
-} gal_item_t;
 
 static void fmt_slot_name(char out[16], uint8_t slot) {
     uint32_t num = (uint32_t)slot + 1u;
@@ -52,44 +45,30 @@ static char *put_u8(char *p, uint8_t v) {
     return p;
 }
 
-static uint8_t build_items(gal_item_t items[W25Q_NES_SLOTS + 1 + W25Q_SS_SLOTS]) {
-    uint8_t n = 0;
-    w25q_nes_entry_t ntbl[W25Q_NES_SLOTS];
-    w25q_nes_load_table(ntbl);
-    for (uint8_t i = 0; i < W25Q_NES_SLOTS; i++) {
-        if (ntbl[i].used && ntbl[i].size >= 16400u) {
-            items[n].kind = ITEM_NES;
-            items[n].slot = i;
-            items[n].size = ntbl[i].size;
-            fmt_fat11(items[n].label, ntbl[i].name);
-            n++;
-        }
-    }
-    // Yerleşik açık kaynak test/demo ROM'u (0 telifli içerik)
-    items[n].kind = ITEM_DEMO;
-    items[n].slot = 0;
-    items[n].size = (uint32_t)nes_builtin_rom_len;
-    memcpy(items[n].label, "NES_DEMO.NES", 13);
-    n++;
-
-    uint8_t ss[W25Q_SS_SLOTS];
-    uint8_t sc = w25q_ss_list(ss);
-    for (uint8_t i = 0; i < sc; i++) {
-        items[n].kind = ITEM_BMP;
-        items[n].slot = ss[i];
-        items[n].size = W25Q_SS_BMP_BYTES;
-        fmt_slot_name(items[n].label, ss[i]);
-        n++;
-    }
-    return n;
+static void quick_beep(bool en, uint32_t ms) {
+    if (!en) return;
+    beep_set(true);
+    for (uint32_t t0 = now_ms(); now_ms() - t0 < ms; ) sys_feed();
+    beep_set(false);
 }
 
-static bool stage_nes_to_xip(uint8_t slot, uint32_t size) {
+static void show_loading(const ui_t *u, uint16_t *band_px, const char *msg) {
+    const theme_t *T = &themes[u->set.theme < THEME_N ? u->set.theme : 0];
+    const fontset_t *F = &fontsets[u->set.font < FONT_N ? u->set.font : 0];
+    for (int y = 0; y < LCD_H; y += BAND_H) {
+        sys_feed();
+        band_t b = {band_px, y, BAND_H};
+        gfx_rect(&b, 0, 0, LCD_W, LCD_H, T->bg);
+        gfx_text(&b, &F->m, 88, 124, msg, T->acc, T->bg);
+        lcd_rect(0, y, LCD_W, BAND_H, band_px, LCD_W);
+    }
+}
+
+static bool stage_nes_to_xip(const ui_t *u, uint16_t *band_px, uint8_t slot, uint32_t size) {
     if (size > W25Q_NES_MAX_BYTES) size = W25Q_NES_MAX_BYTES;
     uint32_t src_base = W25Q_NES_BASE + (uint32_t)slot * W25Q_NES_STRIDE;
     uint8_t buf[256];
 
-    // Zaten aynı ROM XIP yuvasında yüklüyse (ilk + son 256 B eşleşiyorsa) Flash yazmadan hemen başla
     w25q_read_bytes(src_base, buf, 256u);
     if (buf[0] != 'N' || buf[1] != 'E' || buf[2] != 'S' || buf[3] != 0x1Au) return false;
     bool same = (memcmp((const void *)NES_XIP_BASE, buf, 256u) == 0);
@@ -100,6 +79,7 @@ static bool stage_nes_to_xip(uint8_t slot, uint32_t size) {
     }
     if (same) return true;
 
+    show_loading(u, band_px, "ROM YUKLENIYOR...");
     if (FL_CTLR & 0x80u) { FL_KEYR = 0x45670123u; FL_KEYR = 0xCDEF89ABu; }
     for (uint32_t off = 0; off < size; off += 256u) {
         sys_feed();
@@ -127,7 +107,8 @@ static bool stage_nes_to_xip(uint8_t slot, uint32_t size) {
     return true;
 }
 
-static void run_nes_emulator(uint16_t *band_px, const uint8_t *rom, uint32_t len, bool builtin) {
+static void run_nes_emulator(uint16_t *band_px, const uint8_t *rom, uint32_t len, bool builtin, bool sound_on) {
+    beep_set(false);
     if (builtin) {
         nes_load_builtin(&g_nes);
     } else if (!nes_load_ines(&g_nes, rom, len)) {
@@ -157,6 +138,7 @@ static void run_nes_emulator(uint16_t *band_px, const uint8_t *rom, uint32_t len
         }
 
         nes_frame(&g_nes, pad);
+        if (sound_on) beep_freq(g_nes.audio_hz);
         for (int y = 0; y < LCD_H; y += BAND_H) {
             band_t b = {band_px, y, BAND_H};
             nes_draw(&g_nes, &b);
@@ -164,15 +146,19 @@ static void run_nes_emulator(uint16_t *band_px, const uint8_t *rom, uint32_t len
             sys_feed();
         }
     }
+    beep_freq(0);
     while (keys_raw()) sys_feed();
 }
 
-static void draw_list(const ui_t *u, uint16_t *band_px, const gal_item_t *items, uint8_t count, uint8_t sel) {
+// ---- 1. AYARLAR -> DOSYALAR (SS): Yalnızca Ekran Görüntüleri ----
+static void draw_ss_list(const ui_t *u, uint16_t *band_px, const uint8_t *slots, uint8_t count, uint8_t sel) {
     const theme_t *T = &themes[u->set.theme < THEME_N ? u->set.theme : 0];
     const fontset_t *F = &fontsets[u->set.font < FONT_N ? u->set.font : 0];
-    char hdr[32];
-    memcpy(hdr, "DOSYALAR (", 10);
-    char *p = put_u8(hdr + 10, count);
+    char hdr[32], name[16];
+    memcpy(hdr, "EKRAN GORUNTULERI (", 19);
+    char *p = put_u8(hdr + 19, count);
+    *p++ = '/';
+    p = put_u8(p, W25Q_SS_SLOTS);
     *p++ = ')';
     *p = 0;
 
@@ -190,30 +176,36 @@ static void draw_list(const ui_t *u, uint16_t *band_px, const gal_item_t *items,
         gfx_rect(&b, 0, 30, LCD_W, 1, T->line);
         gfx_text(&b, &F->m, 12, 21, hdr, T->acc, T->pan);
 
-        for (int r = 0; r < VIS && first + r < count; r++) {
-            int i = first + r;
-            int top = 36 + r * ROW_H;
-            bool is_sel = (i == sel);
-            uint16_t bg = is_sel ? T->pan : T->bg;
-            if (is_sel) {
-                gfx_rect(&b, 0, top, 314, ROW_H, T->pan);
-                gfx_rect(&b, 0, top, 3, ROW_H, T->acc);
+        if (count == 0) {
+            gfx_text(&b, &F->m, 54, 110, "Kayitli ekran goruntusu yok", T->dim, T->bg);
+            gfx_text(&b, &F->s, 52, 134, "Olcumde NCV uzun bas: SS al", T->acc, T->bg);
+        } else {
+            for (int r = 0; r < VIS && first + r < count; r++) {
+                int i = first + r;
+                int top = 36 + r * ROW_H;
+                bool is_sel = (i == sel);
+                uint16_t bg = is_sel ? T->pan : T->bg;
+                if (is_sel) {
+                    gfx_rect(&b, 0, top, 314, ROW_H, T->pan);
+                    gfx_rect(&b, 0, top, 3, ROW_H, T->acc);
+                }
+                fmt_slot_name(name, slots[i]);
+                gfx_text(&b, &F->m, 14, top + 17, name, is_sel ? T->fg : T->dim, bg);
+                gfx_text(&b, &F->s, 250, top + 16, "150 KB", is_sel ? T->acc : T->dim, bg);
             }
-            const char *tag = items[i].kind == ITEM_BMP ? "150 KB" :
-                              items[i].kind == ITEM_DEMO ? "DEMO" : "NES";
-            gfx_text(&b, &F->m, 14, top + 17, items[i].label, is_sel ? T->fg : T->dim, bg);
-            gfx_text(&b, &F->s, 252, top + 16, tag, is_sel ? T->acc : T->dim, bg);
-        }
-        if (count > VIS) {
-            int track_h = VIS * ROW_H;
-            int thumb_h = (track_h * VIS) / count;
-            int thumb_y = 36 + ((track_h - thumb_h) * first) / (count - VIS);
-            gfx_rect(&b, 316, 36, 2, track_h, T->pan);
-            gfx_rect(&b, 316, thumb_y, 2, thumb_h, T->acc);
+            if (count > VIS) {
+                int track_h = VIS * ROW_H;
+                int thumb_h = (track_h * VIS) / count;
+                int thumb_y = 36 + ((track_h - thumb_h) * first) / (count - VIS);
+                gfx_rect(&b, 316, 36, 2, track_h, T->pan);
+                gfx_rect(&b, 316, thumb_y, 2, thumb_h, T->acc);
+            }
         }
         gfx_rect(&b, 0, 214, LCD_W, 26, T->pan);
         gfx_rect(&b, 0, 214, LCD_W, 1, T->line);
-        gfx_text(&b, &F->s, 8, 231, "V:Ac/Oyna  mA:Sil  HOLD(1s):TumSS  AUTO:Cik", T->dim, T->pan);
+        gfx_text(&b, &F->s, 8, 231,
+                 count ? "V:Gor  mA:Sil  HOLD(1s):Tum  AUTO:Cik" : "AUTO / POWER: Ayarlara don",
+                 T->dim, T->pan);
         lcd_rect(0, y, LCD_W, BAND_H, band_px, LCD_W);
     }
 }
@@ -248,16 +240,10 @@ static void draw_preview(const ui_t *u, uint16_t *band_px, uint8_t slot, uint8_t
     }
 }
 
-static void quick_beep(bool en, uint32_t ms) {
-    if (!en) return;
-    beep_set(true);
-    for (uint32_t t0 = now_ms(); now_ms() - t0 < ms; ) sys_feed();
-    beep_set(false);
-}
-
 void gallery_run(const ui_t *u, uint16_t *band_px) {
-    gal_item_t items[W25Q_NES_SLOTS + 1 + W25Q_SS_SLOTS];
-    uint8_t count = build_items(items);
+    beep_set(false); // Menü tuş bipi asılı kalmasın!
+    uint8_t slots[W25Q_SS_SLOTS];
+    uint8_t count = w25q_ss_list(slots);
     uint8_t sel = 0;
     bool preview = false;
     bool dirty = true;
@@ -278,37 +264,12 @@ void gallery_run(const ui_t *u, uint16_t *band_px) {
         if (!preview) {
             if (down & GK_AUTO) return;
             if (count > 0) {
-                if (down & GK_HOLD) {
-                    sel = (uint8_t)((sel + count - 1u) % count);
-                    quick_beep(u->set.buzzer != 0, 15);
-                    dirty = true;
-                }
-                if (down & GK_NCV) {
-                    sel = (uint8_t)((sel + 1u) % count);
-                    quick_beep(u->set.buzzer != 0, 15);
-                    dirty = true;
-                }
-                if (down & GK_V) {
-                    quick_beep(u->set.buzzer != 0, 15);
-                    if (items[sel].kind == ITEM_DEMO) {
-                        run_nes_emulator(band_px, 0, 0, true);
-                        dirty = true;
-                    } else if (items[sel].kind == ITEM_NES) {
-                        if (stage_nes_to_xip(items[sel].slot, items[sel].size)) {
-                            run_nes_emulator(band_px, (const uint8_t *)NES_XIP_BASE, items[sel].size, false);
-                        }
-                        dirty = true;
-                    } else {
-                        preview = true;
-                        dirty = true;
-                    }
-                }
+                if (down & GK_HOLD) { sel = (uint8_t)((sel + count - 1u) % count); quick_beep(u->set.buzzer != 0, 15); dirty = true; }
+                if (down & GK_NCV)  { sel = (uint8_t)((sel + 1u) % count); quick_beep(u->set.buzzer != 0, 15); dirty = true; }
+                if (down & GK_V)    { preview = true; quick_beep(u->set.buzzer != 0, 15); dirty = true; }
                 if (down & GK_A) {
-                    bool del = false;
-                    if (items[sel].kind == ITEM_BMP) del = w25q_delete_slot(items[sel].slot);
-                    else if (items[sel].kind == ITEM_NES) del = w25q_nes_delete_slot(items[sel].slot);
-                    if (del) {
-                        count = build_items(items);
+                    if (w25q_delete_slot(slots[sel])) {
+                        count = w25q_ss_list(slots);
                         if (sel >= count && count > 0) sel = (uint8_t)(count - 1u);
                         quick_beep(u->set.buzzer != 0, 45);
                         dirty = true;
@@ -317,36 +278,21 @@ void gallery_run(const ui_t *u, uint16_t *band_px) {
                 if ((ks.down & GK_HOLD) && held >= 1000u && !long_done) {
                     long_done = true;
                     w25q_delete_all();
-                    count = build_items(items);
-                    if (sel >= count && count > 0) sel = (uint8_t)(count - 1u);
+                    count = 0; sel = 0;
                     quick_beep(u->set.buzzer != 0, 80);
                     dirty = true;
                 }
             }
         } else {
-            if (down & GK_AUTO) {
-                preview = false;
-                quick_beep(u->set.buzzer != 0, 15);
-                dirty = true;
-            } else if (down & GK_A) {
-                do { sel = (uint8_t)((sel + count - 1u) % count); } while (items[sel].kind != ITEM_BMP);
-                quick_beep(u->set.buzzer != 0, 12);
-                dirty = true;
-            } else if (down & GK_V) {
-                do { sel = (uint8_t)((sel + 1u) % count); } while (items[sel].kind != ITEM_BMP);
-                quick_beep(u->set.buzzer != 0, 12);
-                dirty = true;
-            } else if (down & GK_HOLD) {
-                if (w25q_delete_slot(items[sel].slot)) {
-                    count = build_items(items);
+            if (down & GK_AUTO) { preview = false; quick_beep(u->set.buzzer != 0, 15); dirty = true; }
+            else if (down & GK_A) { sel = (uint8_t)((sel + count - 1u) % count); quick_beep(u->set.buzzer != 0, 12); dirty = true; }
+            else if (down & GK_V) { sel = (uint8_t)((sel + 1u) % count); quick_beep(u->set.buzzer != 0, 12); dirty = true; }
+            else if (down & GK_HOLD) {
+                if (w25q_delete_slot(slots[sel])) {
+                    count = w25q_ss_list(slots);
                     quick_beep(u->set.buzzer != 0, 45);
-                    bool any_bmp = false;
-                    for (uint8_t i = 0; i < count; i++) if (items[i].kind == ITEM_BMP) { any_bmp = true; break; }
-                    if (!any_bmp) { sel = 0; preview = false; }
-                    else {
-                        if (sel >= count) sel = (uint8_t)(count - 1u);
-                        while (items[sel].kind != ITEM_BMP) sel = (uint8_t)((sel + 1u) % count);
-                    }
+                    if (count == 0) { sel = 0; preview = false; }
+                    else if (sel >= count) sel = (uint8_t)(count - 1u);
                     dirty = true;
                 }
             }
@@ -354,10 +300,116 @@ void gallery_run(const ui_t *u, uint16_t *band_px) {
 
         if (dirty) {
             dirty = false;
-            if (preview && count > 0 && items[sel].kind == ITEM_BMP)
-                draw_preview(u, band_px, items[sel].slot, sel, count);
-            else
-                draw_list(u, band_px, items, count, sel);
+            if (preview && count > 0) draw_preview(u, band_px, slots[sel], sel, count);
+            else draw_ss_list(u, band_px, slots, count, sel);
+        }
+    }
+}
+
+// ---- 2. V + POWER AÇILIŞ KONSOLU: Ayrı Retro Oyun Modu (NES + VOLT-DOOM) ----
+enum { C_NES = 0, C_DEMO = 1, C_DOOM = 2 };
+typedef struct { uint8_t kind, slot; uint32_t size; char label[18]; } con_item_t;
+
+static uint8_t build_console_items(con_item_t out[W25Q_NES_SLOTS + 2]) {
+    uint8_t n = 0;
+    w25q_nes_entry_t ntbl[W25Q_NES_SLOTS];
+    w25q_nes_load_table(ntbl);
+    for (uint8_t i = 0; i < W25Q_NES_SLOTS; i++) {
+        if (ntbl[i].used && ntbl[i].size >= 16400u) {
+            out[n].kind = C_NES;
+            out[n].slot = i;
+            out[n].size = ntbl[i].size;
+            fmt_fat11(out[n].label, ntbl[i].name);
+            n++;
+        }
+    }
+    out[n].kind = C_DOOM; out[n].slot = 0; out[n].size = 0;
+    memcpy(out[n].label, "VOLT-DOOM 3D", 13); n++;
+    out[n].kind = C_DEMO; out[n].slot = 0; out[n].size = (uint32_t)nes_builtin_rom_len;
+    memcpy(out[n].label, "NES DEMO", 9); n++;
+    return n;
+}
+
+static void draw_console(const ui_t *u, uint16_t *band_px, const con_item_t *items, uint8_t count, uint8_t sel) {
+    const theme_t *T = &themes[u->set.theme < THEME_N ? u->set.theme : 0];
+    const fontset_t *F = &fontsets[u->set.font < FONT_N ? u->set.font : 0];
+    enum { VIS = 6, ROW_H = 24 };
+    int first = 0;
+    if (sel >= VIS) first = sel - VIS + 1;
+    if (count > VIS && first > count - VIS) first = count - VIS;
+    if (first < 0) first = 0;
+
+    for (int y = 0; y < LCD_H; y += BAND_H) {
+        sys_feed();
+        band_t b = {band_px, y, BAND_H};
+        gfx_rect(&b, 0, 0, LCD_W, LCD_H, T->bg);
+        gfx_rect(&b, 0, 0, LCD_W, 30, T->pan);
+        gfx_rect(&b, 0, 30, LCD_W, 1, T->acc);
+        gfx_text(&b, &F->m, 12, 21, "OPEN-DMT99 KONSOL", T->acc, T->pan);
+
+        for (int r = 0; r < VIS && first + r < count; r++) {
+            int i = first + r;
+            int top = 36 + r * ROW_H;
+            bool is_sel = (i == sel);
+            uint16_t bg = is_sel ? T->pan : T->bg;
+            if (is_sel) {
+                gfx_rect(&b, 0, top, 314, ROW_H, T->pan);
+                gfx_rect(&b, 0, top, 3, ROW_H, T->acc);
+            }
+            const char *tag = items[i].kind == C_NES ? "NES" : items[i].kind == C_DOOM ? "3D" : "DEMO";
+            gfx_text(&b, &F->m, 14, top + 17, items[i].label, is_sel ? T->fg : T->dim, bg);
+            gfx_text(&b, &F->s, 268, top + 16, tag, is_sel ? T->acc : T->dim, bg);
+        }
+        // Alt iki satır: hem menü hem NES tuş rehberi
+        gfx_rect(&b, 0, 192, LCD_W, 48, T->pan);
+        gfx_rect(&b, 0, 192, LCD_W, 1, T->line);
+        gfx_text(&b, &F->s, 8, 209, "V:Oyna  mA:Sil  AUTO/PWR:Multimetre", T->fg, T->pan);
+        gfx_text(&b, &F->s, 8, 229, "NES: AUTO=A  AUTO+HOLD=START  +NCV=B", T->dim, T->pan);
+        lcd_rect(0, y, LCD_W, BAND_H, band_px, LCD_W);
+    }
+}
+
+void console_run(const ui_t *u, uint16_t *band_px) {
+    beep_set(false);
+    con_item_t items[W25Q_NES_SLOTS + 2];
+    uint8_t count = build_console_items(items);
+    uint8_t sel = 0;
+    bool dirty = true;
+    keys_t ks = {0};
+
+    while (keys_raw()) sys_feed();
+
+    for (;;) {
+        uint32_t t = now_ms();
+        sys_feed();
+        uint8_t down = keys_step(&ks, keys_raw(), t);
+        if (down & (GK_POWER | GK_AUTO)) return;
+        if (down & GK_HOLD) { sel = (uint8_t)((sel + count - 1u) % count); quick_beep(u->set.buzzer != 0, 15); dirty = true; }
+        if (down & GK_NCV)  { sel = (uint8_t)((sel + 1u) % count); quick_beep(u->set.buzzer != 0, 15); dirty = true; }
+        if (down & GK_V) {
+            quick_beep(u->set.buzzer != 0, 15);
+            if (items[sel].kind == C_DOOM) {
+                voltdoom_run(band_px, u->set.buzzer != 0);
+            } else if (items[sel].kind == C_DEMO) {
+                run_nes_emulator(band_px, 0, 0, true, u->set.buzzer != 0);
+            } else {
+                if (stage_nes_to_xip(u, band_px, items[sel].slot, items[sel].size)) {
+                    run_nes_emulator(band_px, (const uint8_t *)NES_XIP_BASE, items[sel].size, false, u->set.buzzer != 0);
+                }
+            }
+            dirty = true;
+        }
+        if (down & GK_A && items[sel].kind == C_NES) {
+            if (w25q_nes_delete_slot(items[sel].slot)) {
+                count = build_console_items(items);
+                if (sel >= count && count > 0) sel = (uint8_t)(count - 1u);
+                quick_beep(u->set.buzzer != 0, 45);
+                dirty = true;
+            }
+        }
+        if (dirty) {
+            dirty = false;
+            draw_console(u, band_px, items, count, sel);
         }
     }
 }
