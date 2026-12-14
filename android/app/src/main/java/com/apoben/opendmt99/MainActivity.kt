@@ -94,8 +94,9 @@ fun OpenDmt99App() {
     val wifi = remember { WifiClient() }
 
     var tab by remember { mutableIntStateOf(0) }
-    var useBle by remember { mutableStateOf(false) }
-    var wifiIp by remember { mutableStateOf("192.168.0.70") }
+    var useBle by remember { mutableStateOf(true) }
+    val prefs = remember { context.getSharedPreferences("open_dmt99", android.content.Context.MODE_PRIVATE) }
+    var wifiIp by remember { mutableStateOf(prefs.getString("wifi_ip", "192.168.0.70") ?: "192.168.0.70") }
     var connLabel by remember { mutableStateOf("OFFLINE") }
     var connected by remember { mutableStateOf(false) }
 
@@ -184,6 +185,15 @@ fun OpenDmt99App() {
             )
             otaBusy = false
         }
+    }
+
+    LaunchedEffect(Unit) {
+        val perms = if (Build.VERSION.SDK_INT >= 31) {
+            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        permLauncher.launch(perms)
     }
 
     LaunchedEffect(useBle, wifiIp) {
@@ -342,7 +352,10 @@ fun OpenDmt99App() {
                     devRx = devRx,
                     otaBusy = otaBusy,
                     otaMsg = otaMsg,
-                    onIpChange = { wifiIp = it },
+                    onIpChange = {
+                        wifiIp = it
+                        prefs.edit().putString("wifi_ip", it).apply()
+                    },
                     onRefreshStatus = {
                         scope.launch {
                             wifi.fetchStatus(wifiIp.trim()).onSuccess { raw ->

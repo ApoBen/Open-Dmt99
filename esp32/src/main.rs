@@ -48,7 +48,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.6.0";
+const FW_VER: &str = "0.6.1";
 
 const INDEX_HTML: &str = r#"<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open-DMT99</title><style>
 body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.4 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
@@ -478,7 +478,8 @@ async fn main(spawner: Spawner) {
 
     let mut led = Output::new(peripherals.GPIO8, Level::High, OutputConfig::default());
 
-    esp_alloc::heap_allocator!(size: 72 * 1024);
+    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 64 * 1024);
+    esp_alloc::heap_allocator!(size: 64 * 1024);
 
     let mut flash = FlashStorage::new(peripherals.FLASH);
     let mut active_slot = "unknown";
@@ -539,8 +540,12 @@ async fn main(spawner: Spawner) {
     let mac = device.mac_address();
 
     // BLE GATT (Open-DMT99) eşzamanlı başlat
-    if let Ok(ble_conn) = BleConnector::new(radio_ctrl, peripherals.BT, Default::default()) {
-        let _ = spawner.spawn(ble::ble_task(ble_conn, mac));
+    match BleConnector::new(radio_ctrl, peripherals.BT, Default::default()) {
+        Ok(ble_conn) => {
+            println!("BLE connector OK, spawning Open-DMT99 GATT");
+            let _ = spawner.spawn(ble::ble_task(ble_conn, mac));
+        }
+        Err(e) => println!("BLE connector ERR: {:?}", e),
     }
     let rng = Rng::new();
     let mut iface_cfg = IfaceConfig::new(HardwareAddress::Ethernet(EthernetAddress(mac)));
@@ -670,6 +675,7 @@ async fn main(spawner: Spawner) {
             sockets.get_mut::<dhcpv4::Socket>(dhcp_handle).poll()
         {
             ip_addr = cfg.address.address();
+            println!("Wi-Fi DHCP IP: {}", ip_addr);
             iface.update_ip_addrs(|addrs| {
                 addrs.clear();
                 let _ = addrs.push(IpCidr::Ipv4(Ipv4Cidr::new(
