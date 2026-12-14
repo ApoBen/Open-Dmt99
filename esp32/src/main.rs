@@ -49,7 +49,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.6.2";
+const FW_VER: &str = "0.6.3";
 
 const INDEX_HTML: &str = r#"<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open-DMT99</title><style>
 body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.4 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
@@ -171,6 +171,7 @@ enum ReqKind {
     Status,
     Meter,
     Screenshot { sent: usize, hdr_sent: bool },
+    ScreenshotRle { buf: alloc::vec::Vec<u8>, sent: usize, hdr_sent: bool },
     EspOta { total: usize, written: usize },
     DmtOta { total: usize, written: usize },
     RvswdProbe,
@@ -178,10 +179,9 @@ enum ReqKind {
     NotFound,
 }
 
-fn capture_dmt99_screenshot<D: esp_hal::DriverMode>(
+fn capture_dmt99_rle<D: esp_hal::DriverMode>(
     uart: &mut Uart<'_, D>,
-    flash: &mut FlashStorage<'_>,
-) -> Result<(), &'static str> {
+) -> Result<alloc::vec::Vec<u8>, &'static str> {
     let mut cmd = [0u8; 8];
     cmd[0] = 0xD9;
     cmd[1] = 0x53; // CMD_SS
@@ -243,7 +243,6 @@ fn capture_dmt99_screenshot<D: esp_hal::DriverMode>(
     }
     if !acked { return Err("DMT-99 did not ACK screenshot"); }
 
-    // Önce sıkıştırılmış RLE akışını doğrudan RAM'e topla (Flash yazma beklemesi yok -> 0 FIFO taşması!)
     let mut rle_buf = alloc::vec::Vec::with_capacity(24 * 1024);
     let t_cap = Instant::now();
     let mut done = false;
@@ -261,6 +260,14 @@ fn capture_dmt99_screenshot<D: esp_hal::DriverMode>(
             }
         }
     }
+    Ok(rle_buf)
+}
+
+fn capture_dmt99_screenshot<D: esp_hal::DriverMode>(
+    uart: &mut Uart<'_, D>,
+    flash: &mut FlashStorage<'_>,
+) -> Result<(), &'static str> {
+    let rle_buf = capture_dmt99_rle(uart)?;
 
     // 70-bayt 16-bit RGB565 BMP başlığı (320x240, top-down height = -240, BI_BITFIELDS)
     let mut hdr = [0u8; SS_BMP_HDR_LEN];
@@ -726,6 +733,12 @@ async fn main(spawner: Spawner) {
                             req = ReqKind::Status;
                         } else if hdr.starts_with(b"GET /meter ") {
                             req = ReqKind::Meter;
+                        } else if hdr.starts_with(b"GET /screenshot.rle") {
+                            if let Ok(buf) = capture_dmt99_rle(&mut uart) {
+                                req = ReqKind::ScreenshotRle { buf, sent: 0, hdr_sent: false };
+                            } else {
+                                req = ReqKind::NotFound;
+                            }
                         } else if hdr.starts_with(b"GET /screenshot.bmp") {
                             if capture_dmt99_screenshot(&mut uart, &mut flash).is_ok() {
                                 req = ReqKind::Screenshot { sent: 0, hdr_sent: false };
@@ -995,6 +1008,27 @@ async fn main(spawner: Spawner) {
                     sock.close();
                     req = ReqKind::None;
                 }
+                ReqKind::ScreenshotRle { ref buf, ref mut sent, ref mut hdr_sent } => {
+                    if !*hdr_sent {
+                        let mut h = String::new();
+                        let _ = write!(
+                            h,
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+                            buf.len()
+                        );
+                        if sock.send_slice(h.as_bytes()).is_ok() {
+                            *hdr_sent = true;
+                        }
+                    } else if *sent < buf.len() {
+                        let end = (*sent + 2048).min(buf.len());
+                        if let Ok(w) = sock.send_slice(&buf[*sent..end]) {
+                            *sent += w;
+                        }
+                    } else {
+                        sock.close();
+                        req = ReqKind::None;
+                    }
+                }
                 ReqKind::Screenshot { ref mut sent, ref mut hdr_sent } => {
                     if !*hdr_sent {
                         let mut h = String::new();
@@ -1055,6 +1089,8 @@ async fn main(spawner: Spawner) {
         if sock.state() == tcp::State::CloseWait {
             sock.close();
         }
-        embassy_time::Timer::after_millis(if wifi_active { 8 } else { 40 }).await;
+        let busy_tx = matches!(req, ReqKind::Screenshot { .. } | ReqKind::ScreenshotRle { .. });
+        let wait_ms = if busy_tx { 1 } else if wifi_active { 8 } else { 40 };
+        embassy_time::Timer::after_millis(wait_ms).await;
     }
 }

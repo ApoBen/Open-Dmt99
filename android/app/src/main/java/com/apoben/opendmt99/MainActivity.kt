@@ -300,9 +300,9 @@ fun OpenDmt99App() {
                         scope.launch {
                             ssBusy = true; ssInfo = "YAKALANIYOR..."
                             val res = wifi.fetchScreenshot(wifiIp.trim())
-                            res.onSuccess { bmp ->
-                                ssBitmap = bmp
-                                ssInfo = "320x240 RGB565 · ${SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())}"
+                            res.onSuccess { sr ->
+                                ssBitmap = sr.bitmap
+                                ssInfo = "320x240 ${sr.format} · ${sr.elapsedMs} ms · ${sr.bytes / 1024} KB"
                             }.onFailure { e ->
                                 ssInfo = "HATA · ${e.message}"
                             }

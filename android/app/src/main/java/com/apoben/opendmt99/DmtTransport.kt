@@ -45,8 +45,28 @@ class WifiClient {
         runCatching { httpGet("http://$ip/status", 3000) }
     }
 
-    suspend fun fetchScreenshot(ip: String): Result<Bitmap> = withContext(Dispatchers.IO) {
+    data class ScreenResult(val bitmap: Bitmap, val bytes: Int, val elapsedMs: Long, val format: String)
+
+    suspend fun fetchScreenshot(ip: String): Result<ScreenResult> = withContext(Dispatchers.IO) {
         runCatching {
+            val t0 = System.currentTimeMillis()
+            // Önce ultra-hızlı sıkıştırılmış /screenshot.rle dene (~10-16 KB, 0 Flash yazma)
+            val rleConn = (URL("http://$ip/screenshot.rle").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 4000
+                readTimeout = 10000
+                requestMethod = "GET"
+            }
+            val rleBytes = try {
+                if (rleConn.responseCode == 200) rleConn.inputStream.readBytes() else null
+            } finally {
+                rleConn.disconnect()
+            }
+            if (rleBytes != null && rleBytes.size >= 3) {
+                val bmp = decodeRleRgb565(rleBytes)
+                return@runCatching ScreenResult(bmp, rleBytes.size, System.currentTimeMillis() - t0, "RLE")
+            }
+
+            // Eski ESP32 sürümleri için /screenshot.bmp yedek
             val conn = (URL("http://$ip/screenshot.bmp").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 4000
                 readTimeout = 12000
@@ -55,12 +75,34 @@ class WifiClient {
             try {
                 if (conn.responseCode != 200) error("HTTP ${conn.responseCode}")
                 val bytes = conn.inputStream.readBytes()
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                     ?: error("BMP çözümlenemedi (${bytes.size} B)")
+                ScreenResult(bmp, bytes.size, System.currentTimeMillis() - t0, "BMP")
             } finally {
                 conn.disconnect()
             }
         }
+    }
+
+    private fun decodeRleRgb565(data: ByteArray): Bitmap {
+        val pixels = IntArray(320 * 240)
+        var p = 0
+        var i = 0
+        while (i + 2 < data.size && p < pixels.size) {
+            val cnt = data[i].toInt() and 0xFF
+            if (cnt == 0) break
+            val lo = data[i + 1].toInt() and 0xFF
+            val hi = data[i + 2].toInt() and 0xFF
+            val rgb565 = (hi shl 8) or lo
+            val r = ((rgb565 ushr 11) and 0x1F) * 255 / 31
+            val g = ((rgb565 ushr 5) and 0x3F) * 255 / 63
+            val b = (rgb565 and 0x1F) * 255 / 31
+            val argb = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            val end = (p + cnt).coerceAtMost(pixels.size)
+            while (p < end) pixels[p++] = argb
+            i += 3
+        }
+        return Bitmap.createBitmap(pixels, 320, 240, Bitmap.Config.ARGB_8888)
     }
 
     suspend fun uploadBinary(ip: String, endpoint: String, bytes: ByteArray): Result<String> =
