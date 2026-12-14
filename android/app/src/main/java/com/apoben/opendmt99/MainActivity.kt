@@ -3,6 +3,8 @@ package com.apoben.opendmt99
 import android.Manifest
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -293,24 +295,38 @@ fun OpenDmt99App() {
                     }
                 )
                 1 -> ScreenshotTab(
-                    bitmap = ssBitmap,
+                    reading = reading,
+                    statMin = statMin,
+                    statMax = statMax,
+                    statAvg = if (statN > 0) statSum / statN else null,
+                    hwBitmap = ssBitmap,
                     busy = ssBusy,
                     info = ssInfo,
-                    onCapture = {
+                    onCaptureHw = {
                         scope.launch {
-                            ssBusy = true; ssInfo = "YAKALANIYOR..."
+                            ssBusy = true; ssInfo = "DONANIM YAKALANIYOR..."
                             val res = wifi.fetchScreenshot(wifiIp.trim())
                             res.onSuccess { sr ->
                                 ssBitmap = sr.bitmap
-                                ssInfo = "320x240 ${sr.format} · ${sr.elapsedMs} ms · ${sr.bytes / 1024} KB"
+                                ssInfo = "DONANIM 320x240 ${sr.format} · ${sr.elapsedMs} ms · ${sr.bytes / 1024} KB"
                             }.onFailure { e ->
                                 ssInfo = "HATA · ${e.message}"
                             }
                             ssBusy = false
                         }
                     },
-                    onShare = {
-                        val bmp = ssBitmap ?: return@ScreenshotTab
+                    onClearHw = { ssBitmap = null; ssInfo = "CANLI SANAL EKRAN · 0 ms (BLE/LAN)" },
+                    onShare = { useHw ->
+                        val bmp = if (useHw && ssBitmap != null) {
+                            ssBitmap!!
+                        } else {
+                            renderVirtualScreenBitmap(
+                                reading,
+                                statMin,
+                                if (statN > 0) statSum / statN else null,
+                                statMax
+                            )
+                        }
                         val f = File(context.cacheDir, "dmt99_${System.currentTimeMillis()}.png")
                         FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
@@ -757,20 +773,145 @@ private fun TechButton(
     }
 }
 
+private fun renderVirtualScreenBitmap(
+    r: MeterReading,
+    minV: Double?,
+    avgV: Double?,
+    maxV: Double?
+): Bitmap {
+    val w = 1280
+    val h = 960
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    val bg = Paint().apply { color = android.graphics.Color.parseColor("#0D1520") }
+    val pan = Paint().apply { color = android.graphics.Color.parseColor("#141F2E") }
+    val line = Paint().apply { color = android.graphics.Color.parseColor("#24344A"); strokeWidth = 3f }
+    val acc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#00D4FF")
+        typeface = Typeface.MONOSPACE
+        isFakeBoldText = true
+    }
+    val fg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (r.isHv || r.isShort) android.graphics.Color.parseColor("#FF3B30")
+        else android.graphics.Color.parseColor("#EDF2F7")
+        typeface = Typeface.MONOSPACE
+        isFakeBoldText = true
+    }
+    val dim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#7D8FA3")
+        typeface = Typeface.MONOSPACE
+    }
+
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bg)
+    c.drawRect(0f, 0f, w.toFloat(), 132f, pan)
+    c.drawLine(0f, 132f, w.toFloat(), 132f, line)
+
+    // Üst şerit: Mod adı + Pil
+    acc.textSize = 48f
+    c.drawText(r.modeName.uppercase(Locale.US), 48f, 84f, acc)
+    dim.textSize = 40f
+    val batStr = "${r.battery}%"
+    c.drawText(batStr, w - 48f - dim.measureText(batStr), 82f, dim)
+
+    // Rozetler
+    var bx = 48f
+    val badges = buildList {
+        if (r.isHold) add("HOLD")
+        if (r.isRel) add("REL")
+        if (r.isHv) add("HV!")
+        if (r.isShort) add("KISA DEVRE")
+    }
+    acc.textSize = 34f
+    for (b in badges) {
+        c.drawText(b, bx, 210f, acc)
+        bx += acc.measureText(b) + 36f
+    }
+
+    // Ana dijital değer + birim
+    fg.textSize = 240f
+    acc.textSize = 96f
+    val unitW = acc.measureText(r.unitStr)
+    val valW = fg.measureText(r.formattedValue)
+    val rightEdge = w - 56f
+    c.drawText(r.unitStr, rightEdge - unitW, 560f, acc)
+    c.drawText(r.formattedValue, rightEdge - unitW - 28f - valW, 560f, fg)
+
+    // Alt istatistik paneli (MIN / AVG / MAX)
+    c.drawRect(0f, 740f, w.toFloat(), h.toFloat(), pan)
+    c.drawLine(0f, 740f, w.toFloat(), 740f, line)
+    val cols = listOf(
+        "MIN" to (minV?.let { String.format(Locale.US, "%.3f", it) } ?: "---"),
+        "AVG" to (avgV?.let { String.format(Locale.US, "%.3f", it) } ?: "---"),
+        "MAX" to (maxV?.let { String.format(Locale.US, "%.3f", it) } ?: "---")
+    )
+    cols.forEachIndexed { idx, (k, v) ->
+        val cx = (w / 3f) * idx + 48f
+        dim.textSize = 34f
+        c.drawText(k, cx, 804f, dim)
+        fg.textSize = 52f
+        c.drawText(v, cx, 882f, fg)
+    }
+    dim.textSize = 26f
+    val ts = "OPEN-DMT99 · ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}"
+    c.drawText(ts, w - 40f - dim.measureText(ts), 940f, dim)
+    return bmp
+}
+
 @Composable
 private fun ScreenshotTab(
-    bitmap: Bitmap?,
+    reading: MeterReading,
+    statMin: Double?,
+    statMax: Double?,
+    statAvg: Double?,
+    hwBitmap: Bitmap?,
     busy: Boolean,
     info: String,
-    onCapture: () -> Unit,
-    onShare: () -> Unit
+    onCaptureHw: () -> Unit,
+    onClearHw: () -> Unit,
+    onShare: (Boolean) -> Unit
 ) {
+    val showingHw = hwBitmap != null
+    val liveBmp = remember(reading, statMin, statAvg, statMax) {
+        renderVirtualScreenBitmap(reading, statMin, statAvg, statMax)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            TechButton(if (busy) "YAKALANIYOR..." else "EKRAN YAKALA", CyanTrace, filled = true, enabled = !busy, modifier = Modifier.weight(1f), onClick = onCapture)
-            TechButton("PNG PAYLAŞ", InkMain, enabled = bitmap != null, onClick = onShare)
+            TechButton(
+                text = "PNG PAYLAŞ (0 ms)",
+                accent = SignalGreen,
+                filled = true,
+                modifier = Modifier.weight(1f),
+                onClick = { onShare(showingHw) }
+            )
+            TechButton(
+                text = if (busy) "ÇEKİLİYOR..." else "DONANIM SS",
+                accent = CyanTrace,
+                enabled = !busy,
+                onClick = onCaptureHw
+            )
         }
-        Text(info, color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (showingHw) info else "CANLI SANAL EKRAN · 0 ms (BLE/LAN)",
+                color = InkMuted,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace
+            )
+            if (showingHw) {
+                Text(
+                    "CANLIYA DÖN",
+                    color = CyanTrace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.clickable(onClick = onClearHw).padding(4.dp)
+                )
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -780,11 +921,11 @@ private fun ScreenshotTab(
                 .border(1.dp, HairlineHi, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center
         ) {
-            if (bitmap != null) {
-                Image(bitmap = bitmap.asImageBitmap(), contentDescription = "DMT-99", modifier = Modifier.fillMaxSize())
-            } else {
-                Text("NO FRAME CAPTURED", color = InkDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.5.sp)
-            }
+            Image(
+                bitmap = (hwBitmap ?: liveBmp).asImageBitmap(),
+                contentDescription = "DMT-99 Ekran",
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }
