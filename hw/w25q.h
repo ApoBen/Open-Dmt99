@@ -14,5 +14,6 @@
 
 bool w25q_init(void); // JEDEC ID doğrular (0xEF4017)
 uint8_t w25q_ss_count(void);
+void w25q_read_bytes(uint32_t addr, uint8_t *buf, uint32_t len);
 bool w25q_save_screenshot(const ui_t *u, uint32_t now_ms, uint16_t *band_px);
 #endif

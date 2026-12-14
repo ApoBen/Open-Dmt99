@@ -10,6 +10,7 @@
 #include "link.h"
 #include "store.h"
 #include "sys.h"
+#include "usb_disk.h"
 #include "w25q.h"
 #include "../game/voltdoom.h"
 
@@ -224,7 +225,13 @@ int main(void) {
         if (down || up) need_draw = true;
         sys_feed();
         bool charging = rd(PA + INDR) >> 8 & 1;
-        if (charging != (u.screen == SCR_CHARGE)) { ui_charging(&u, charging); hold = false; need_draw = true; }
+        if (charging != (u.screen == SCR_CHARGE)) {
+            ui_charging(&u, charging);
+            if (charging) usb_disk_start(); else usb_disk_stop();
+            hold = false;
+            need_draw = true;
+        }
+        if (u.screen == SCR_CHARGE) usb_disk_poll();
         bool got_pkt = packets();
         if (got_pkt) {
             // Adaptif yenileme: değer/mod/istatistik birebir aynıysa (boşta veya sabit ölçüm) ekranı hiç çizme
@@ -242,7 +249,7 @@ int main(void) {
         }
 
         if (!(k.down & K_POWER)) released = true; // açarken basılı tutulan tuş kapatmasın
-        if (released && (k.down & K_POWER) && held >= 1000) { store_save(&u.set); power_off(); }
+        if (released && (k.down & K_POWER) && held >= 1000) { usb_disk_stop(); store_save(&u.set); power_off(); }
         if (down) long_done = false;
         if (u.screen == SCR_MENU || u.screen == SCR_INFO) {
             if (u.screen == SCR_INFO && (down & K_HOLD)) {

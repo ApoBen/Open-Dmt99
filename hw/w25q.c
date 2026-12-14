@@ -109,6 +109,14 @@ static void meta_load(ss_meta_t *m) {
     }
 }
 
+void w25q_read_bytes(uint32_t addr, uint8_t *buf, uint32_t len) {
+    if (!w25q_ok) {
+        for (uint32_t i = 0; i < len; i++) buf[i] = 0;
+        return;
+    }
+    w25q_read(addr, buf, len);
+}
+
 uint8_t w25q_ss_count(void) {
     if (!w25q_ok) return 0;
     ss_meta_t m;
