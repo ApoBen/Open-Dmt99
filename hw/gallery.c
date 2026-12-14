@@ -130,7 +130,9 @@ static void run_nes_emulator(uint16_t *band_px, const uint8_t *rom, uint32_t len
         if (raw & GK_POWER) break;
 
         uint8_t pad = 0;
-        if (raw & GK_AUTO) {
+        if ((raw & GK_HOLD) && (raw & GK_NCV)) {
+            pad |= NES_BTN_START; // HOLD + NCV = kolay START
+        } else if (raw & GK_AUTO) {
             if (raw & GK_HOLD) pad |= NES_BTN_START;
             else if (raw & GK_NCV) pad |= NES_BTN_B;
             else if (raw & GK_A) pad |= NES_BTN_SELECT;

@@ -927,7 +927,8 @@ void nes_draw(const nes_t *n, band_t *b) {
             int tile_y = wy >> 3;
             int fine_y = wy & 7;
 
-            for (int x = 0; x < NES_SCREEN_W; x++) {
+            int x = 0;
+            while (x < NES_SCREEN_W) {
                 int wx = x + n->scroll_x;
                 uint8_t nt_x = (uint8_t)(base_nt & 1);
                 if (wx >= 256) { wx -= 256; nt_x ^= 1; }
@@ -936,22 +937,24 @@ void nes_draw(const nes_t *n, band_t *b) {
 
                 uint16_t nt_base = (uint16_t)(0x2000u + (((uint16_t)nt_y << 1) | nt_x) * 0x0400u);
                 uint8_t tile = n->vram[nes_nt_mirror(n, (uint16_t)(nt_base + tile_y * 32 + tile_x))];
-
                 uint16_t pat_addr = (uint16_t)(bg_pat + ((uint16_t)tile << 4) + fine_y);
                 uint8_t p0 = nes_chr_read(n, pat_addr);
                 uint8_t p1 = nes_chr_read(n, (uint16_t)(pat_addr + 8));
-                uint8_t bit = (uint8_t)(7 - fine_x);
-                uint8_t ci = (uint8_t)(((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1));
-                bg_pix[x] = ci;
 
-                if (ci == 0) {
-                    row[NES_X_OFF + x] = backdrop;
-                } else {
-                    uint16_t attr_addr = (uint16_t)(nt_base + 0x03C0u + (tile_y >> 2) * 8 + (tile_x >> 2));
-                    uint8_t attr = n->vram[nes_nt_mirror(n, attr_addr)];
-                    uint8_t shift = (uint8_t)(((tile_y & 2) << 1) | (tile_x & 2));
-                    uint8_t pal_id = (uint8_t)((attr >> shift) & 3);
-                    row[NES_X_OFF + x] = nes_pal565[n->pal[(pal_id << 2) | ci] & 0x3F];
+                uint16_t attr_addr = (uint16_t)(nt_base + 0x03C0u + (tile_y >> 2) * 8 + (tile_x >> 2));
+                uint8_t attr = n->vram[nes_nt_mirror(n, attr_addr)];
+                uint8_t pal_off = (uint8_t)(((attr >> (((tile_y & 2) << 1) | (tile_x & 2))) & 3) << 2);
+                uint16_t c1 = nes_pal565[n->pal[pal_off | 1] & 0x3F];
+                uint16_t c2 = nes_pal565[n->pal[pal_off | 2] & 0x3F];
+                uint16_t c3 = nes_pal565[n->pal[pal_off | 3] & 0x3F];
+
+                int run = 8 - fine_x;
+                if (x + run > NES_SCREEN_W) run = NES_SCREEN_W - x;
+                for (int k = 0; k < run; k++, x++) {
+                    uint8_t bit = (uint8_t)(7 - (fine_x + k));
+                    uint8_t ci = (uint8_t)(((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1));
+                    bg_pix[x] = ci;
+                    row[NES_X_OFF + x] = (ci == 0) ? backdrop : (ci == 1) ? c1 : (ci == 2) ? c2 : c3;
                 }
             }
         }
