@@ -262,6 +262,40 @@ static void draw_preview(const ui_t *u, uint16_t *band_px, uint8_t slot, uint8_t
     }
 }
 
+// Silme onayı: varsayılan HAYIR. HOLD/NCV seçer, V seçileni onaylar, mA (ikinci basış) = EVET, AUTO/POWER = iptal.
+static bool confirm_delete(const ui_t *u, uint16_t *band_px, const char *what) {
+    const theme_t *T = &themes[u->set.theme < THEME_N ? u->set.theme : 0];
+    const fontset_t *F = &fontsets[u->set.font < FONT_N ? u->set.font : 0];
+    keys_t ks = {0};
+    bool yes = false, dirty = true;
+    while (keys_raw()) sys_feed();
+    for (;;) {
+        sys_feed();
+        uint8_t d = keys_step(&ks, keys_raw(), now_ms());
+        if (d & (GK_AUTO | GK_POWER)) return false;
+        if (d & GK_A) return true;
+        if (d & GK_V) return yes;
+        if (d & (GK_HOLD | GK_NCV)) { yes = !yes; dirty = true; }
+        if (!dirty) continue;
+        dirty = false;
+        for (int y = 0; y < LCD_H; y += BAND_H) {
+            sys_feed();
+            band_t b = {band_px, y, BAND_H};
+            gfx_rect(&b, 0, 0, LCD_W, LCD_H, T->bg);
+            gfx_rect(&b, 20, 60, 280, 120, T->pan);
+            gfx_rect(&b, 20, 60, 280, 2, T->warn);
+            gfx_text(&b, &F->m, 36, 92, "EMIN MISIN? SILINECEK:", T->fg, T->pan);
+            gfx_text(&b, &F->m, 36, 116, what, T->warn, T->pan);
+            gfx_rect(&b, 40, 134, 100, 34, !yes ? T->acc : T->line);
+            gfx_rect(&b, 180, 134, 100, 34, yes ? T->warn : T->line);
+            gfx_text(&b, &F->m, 66, 157, "HAYIR", !yes ? T->bg : T->fg, !yes ? T->acc : T->line);
+            gfx_text(&b, &F->m, 214, 157, "EVET", yes ? T->bg : T->fg, yes ? T->warn : T->line);
+            gfx_text(&b, &F->s, 20, 214, "HOLD/NCV:Sec  V:Onayla  mA:Evet", T->dim, T->bg);
+            lcd_rect(0, y, LCD_W, BAND_H, band_px, LCD_W);
+        }
+    }
+}
+
 void gallery_run(const ui_t *u, uint16_t *band_px) {
     beep_set(false); // Menü tuş bipi asılı kalmasın!
     uint8_t slots[W25Q_SS_SLOTS];
@@ -270,6 +304,7 @@ void gallery_run(const ui_t *u, uint16_t *band_px) {
     bool preview = false;
     bool dirty = true;
     bool long_done = false;
+    char nm[16];
     keys_t ks = {0};
 
     while (keys_raw()) sys_feed();
@@ -289,7 +324,7 @@ void gallery_run(const ui_t *u, uint16_t *band_px) {
                 if (down & GK_HOLD) { sel = (uint8_t)((sel + count - 1u) % count); quick_beep(u->set.buzzer != 0, 15); dirty = true; }
                 if (down & GK_NCV)  { sel = (uint8_t)((sel + 1u) % count); quick_beep(u->set.buzzer != 0, 15); dirty = true; }
                 if (down & GK_V)    { preview = true; quick_beep(u->set.buzzer != 0, 15); dirty = true; }
-                if (down & GK_A) {
+                if ((down & GK_A) && (fmt_slot_name(nm, slots[sel]), dirty = true, confirm_delete(u, band_px, nm))) {
                     if (w25q_delete_slot(slots[sel])) {
                         count = w25q_ss_list(slots);
                         if (sel >= count && count > 0) sel = (uint8_t)(count - 1u);
@@ -299,9 +334,11 @@ void gallery_run(const ui_t *u, uint16_t *band_px) {
                 }
                 if ((ks.down & GK_HOLD) && held >= 1000u && !long_done) {
                     long_done = true;
-                    w25q_delete_all();
-                    count = 0; sel = 0;
-                    quick_beep(u->set.buzzer != 0, 80);
+                    if (confirm_delete(u, band_px, "TUM EKRAN GORUNTULERI")) {
+                        w25q_delete_all();
+                        count = 0; sel = 0;
+                        quick_beep(u->set.buzzer != 0, 80);
+                    }
                     dirty = true;
                 }
             }
@@ -309,7 +346,7 @@ void gallery_run(const ui_t *u, uint16_t *band_px) {
             if (down & GK_AUTO) { preview = false; quick_beep(u->set.buzzer != 0, 15); dirty = true; }
             else if (down & GK_A) { sel = (uint8_t)((sel + count - 1u) % count); quick_beep(u->set.buzzer != 0, 12); dirty = true; }
             else if (down & GK_V) { sel = (uint8_t)((sel + 1u) % count); quick_beep(u->set.buzzer != 0, 12); dirty = true; }
-            else if (down & GK_HOLD) {
+            else if ((down & GK_HOLD) && (fmt_slot_name(nm, slots[sel]), dirty = true, confirm_delete(u, band_px, nm))) {
                 if (w25q_delete_slot(slots[sel])) {
                     count = w25q_ss_list(slots);
                     quick_beep(u->set.buzzer != 0, 45);
@@ -432,7 +469,7 @@ void console_run(const ui_t *u, uint16_t *band_px) {
             }
             dirty = true;
         }
-        if (down & GK_A && items[sel].kind == C_NES) {
+        if ((down & GK_A) && items[sel].kind == C_NES && (dirty = true, confirm_delete(u, band_px, items[sel].label))) {
             if (w25q_nes_delete_slot(items[sel].slot)) {
                 count = build_console_items(items);
                 if (sel >= count && count > 0) sel = (uint8_t)(count - 1u);
