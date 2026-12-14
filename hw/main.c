@@ -151,6 +151,16 @@ static bool packets(void) {
 }
 static uint16_t band_px[LCD_W * BAND_H];
 static bool force_redraw;
+static void ss_border_flash(uint16_t col) {
+    // Ekranın 4 kenarına 6 piksellik deklanşör çerçevesi çiz
+    for (int i = 0; i < LCD_W * 6; i++) band_px[i] = col;
+    lcd_rect(0, 0, LCD_W, 6, band_px, LCD_W);
+    lcd_rect(0, LCD_H - 6, LCD_W, 6, band_px, LCD_W);
+    for (int y = 6; y < LCD_H - 6; y += 6) {
+        lcd_rect(0, y, 6, 6, band_px, LCD_W);
+        lcd_rect(LCD_W - 6, y, 6, 6, band_px, LCD_W);
+    }
+}
 static void draw(uint32_t splash_ms, bool splash) {
     // 20x24 piksel ince dilimler (16 sütun x 10 bant = 640 B RAM): yalnızca değişen hane/alan LCD'ye yazılır
     enum { TILES = 16, TILE_W = LCD_W / TILES };
@@ -270,7 +280,12 @@ int main(void) {
             if (down & K_A) request(next_of(a_ids, sizeof a_ids));
             if ((k.down & K_NCV) && held >= 600 && !long_done) {
                 long_done = true;
-                if (w25q_save_screenshot(&u, t, band_px)) { pattern = BEEP_SHORT; t_beep = t; }
+                bool ok = w25q_save_screenshot(&u, t, band_px);
+                ss_border_flash(ok ? 0xFFFFu : 0xF800u);
+                if (ok) { pattern = BEEP_SHORT; t_beep = now_ms(); }
+                for (uint32_t ft = now_ms(); now_ms() - ft < 220u; ) { poll(); sys_feed(); }
+                force_redraw = true;
+                need_draw = true;
             }
             if ((up & K_NCV) && !long_done) request(next_of(n_ids, sizeof n_ids));
             if ((k.down & K_HOLD) && held >= 500 && !long_done) { long_done = true; ui_rel_toggle(&u, t); need_draw = true; }

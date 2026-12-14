@@ -1079,7 +1079,12 @@ private fun DeviceOtaTab(
             modeRows.forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     row.forEach { (lbl, wireId, mdIdx) ->
-                        val active = (wireId == 0x14 && reading.mode == 0) || (wireId != 0x14 && reading.mode == mdIdx)
+                        val active = when (wireId) {
+                            0x14 -> reading.mode == 0
+                            0x11 -> reading.mode == 3 && (reading.unit == 4 || reading.unit == 5)
+                            0x10 -> reading.mode == 3 && reading.unit != 4 && reading.unit != 5
+                            else -> reading.mode == mdIdx
+                        }
                         TechButton(
                             text = lbl,
                             accent = if (active) CyanTrace else InkMuted,

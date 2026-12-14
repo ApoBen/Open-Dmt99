@@ -77,12 +77,19 @@ bool w25q_init(void) {
     // GPIOA + SPI1 saatlerini aç
     wr(RCC_APB2, rd(RCC_APB2) | (1u << 2) | (1u << 12));
     cs_hi();
+    wr(PA + BSHR, 1u << 6);  // MISO pull-up
     pin_mode(PA, 4, M_OUT);  // CS
     pin_mode(PA, 5, M_AF);   // SCK
     pin_mode(PA, 6, M_PULL); // MISO
     pin_mode(PA, 7, M_AF);   // MOSI
-    // Master, SSM=1, SSI=1, BR=010 (PCLK2/8 = 18 MHz), SPE=1
-    wr(SPI_CTLR1, (1u << 9) | (1u << 8) | (1u << 6) | (2u << 3) | (1u << 2));
+    // Master, SSM=1, SSI=1, BR=011 (PCLK2/16 = 9 MHz), SPE=1
+    wr(SPI_CTLR1, (1u << 9) | (1u << 8) | (1u << 6) | (3u << 3) | (1u << 2));
+
+    // Derin uykudaysa uyandır (0xAB Release Power-Down)
+    cs_lo();
+    spi_xfer(0xABu);
+    cs_hi();
+    delay_ms(2);
 
     cs_lo();
     spi_xfer(0x9Fu); // JEDEC ID
@@ -90,7 +97,9 @@ bool w25q_init(void) {
     uint8_t typ = spi_xfer(0xFFu);
     uint8_t cap = spi_xfer(0xFFu);
     cs_hi();
-    w25q_ok = (mfr == 0xEFu && (typ == 0x40u || typ == 0x70u) && cap >= 0x16u);
+    // Winbond (0xEF), GigaDevice (0xC8), Zbit (0x5E), Puya (0x85), Boya (0x68), XMC (0x20), XTX (0x0B)...
+    (void)typ;
+    w25q_ok = (mfr != 0x00u && mfr != 0xFFu && cap >= 0x15u && cap <= 0x19u);
     return w25q_ok;
 }
 
@@ -125,7 +134,7 @@ uint8_t w25q_ss_count(void) {
 }
 
 bool w25q_save_screenshot(const ui_t *u, uint32_t now_ms, uint16_t *band_px) {
-    if (!w25q_ok) return false;
+    if (!w25q_ok && !w25q_init()) return false;
     ss_meta_t m;
     meta_load(&m);
     uint32_t base = W25Q_SS_BASE + m.next_slot * W25Q_SS_STRIDE;
