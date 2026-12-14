@@ -465,17 +465,16 @@ void usb_disk_poll(void) {
                             if (e >= 1u && e <= ss_count && ss_slots[e - 1u] != 0xFFu && d[0] == 0xE5u) {
                                 w25q_delete_slot(ss_slots[e - 1u]);
                                 ss_slots[e - 1u] = 0xFFu;
-                            } else if (e > ss_count && e <= (uint32_t)ss_count + nes_cnt) {
+                            } else if (e > ss_count && e <= (uint32_t)ss_count + nes_cnt &&
+                                       nes_map[e - 1u - ss_count] != 0xFFu && d[0] == 0xE5u) {
                                 uint32_t nidx = e - 1u - ss_count;
-                                if (nes_map[nidx] != 0xFFu && d[0] == 0xE5u) {
-                                    w25q_nes_delete_slot(nes_map[nidx]);
-                                    nes_map[nidx] = 0xFFu;
-                                }
-                            } else if (e > (uint32_t)ss_count + nes_cnt && d[0] != 0 && d[0] != 0xE5u &&
+                                w25q_nes_delete_slot(nes_map[nidx]);
+                                nes_map[nidx] = 0xFFu;
+                            } else if (e >= 1u && nes_wr_slot >= 0 && d[0] != 0 && d[0] != 0xE5u &&
                                        d[11] != 0x0Fu && d[8] == 'N' && d[9] == 'E' && d[10] == 'S') {
                                 uint32_t fsz = (uint32_t)d[28] | ((uint32_t)d[29] << 8) |
                                                ((uint32_t)d[30] << 16) | ((uint32_t)d[31] << 24);
-                                if (nes_wr_slot >= 0 && fsz >= 16400u && fsz <= W25Q_NES_MAX_BYTES) {
+                                if (fsz >= 16400u && fsz <= W25Q_NES_MAX_BYTES) {
                                     w25q_nes_commit_slot((uint8_t)nes_wr_slot, (const char *)d, fsz);
                                     nes_tbl[nes_wr_slot].used = 1;
                                     nes_tbl[nes_wr_slot].size = fsz;

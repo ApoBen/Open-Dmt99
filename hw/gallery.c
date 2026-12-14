@@ -80,7 +80,9 @@ static bool stage_nes_to_xip(const ui_t *u, uint16_t *band_px, uint8_t slot, uin
     if (same) return true;
 
     show_loading(u, band_px, "ROM YUKLENIYOR...");
+    __asm__ volatile("csrci mstatus, 8"); // Flash PER/PG sırasında USART1 kesmesini kapat!
     if (FL_CTLR & 0x80u) { FL_KEYR = 0x45670123u; FL_KEYR = 0xCDEF89ABu; }
+    bool ok = true;
     for (uint32_t off = 0; off < size; off += 256u) {
         sys_feed();
         uint32_t addr = NES_XIP_BASE + off;
@@ -103,8 +105,11 @@ static bool stage_nes_to_xip(const ui_t *u, uint16_t *band_px, uint8_t slot, uin
         }
         FL_CTLR = 0u;
         FL_STATR = 0x20u;
+        uint32_t chk = (size - off) < 256u ? (size - off) : 256u;
+        if (memcmp((const void *)addr, buf, chk) != 0) { ok = false; break; }
     }
-    return true;
+    __asm__ volatile("csrsi mstatus, 8");
+    return ok;
 }
 
 static void run_nes_emulator(uint16_t *band_px, const uint8_t *rom, uint32_t len, bool builtin, bool sound_on) {
