@@ -10,6 +10,7 @@
 #include "link.h"
 #include "store.h"
 #include "sys.h"
+#include "w25q.h"
 #include "../game/voltdoom.h"
 
 enum { K_AUTO = 1, K_V = 2, K_NCV = 4, K_HOLD = 8, K_A = 16, K_POWER = 32 }; // keys_raw bitleri
@@ -200,6 +201,7 @@ int main(void) {
     lcd_init();
     uart_init();
     adc_init();
+    w25q_init();
     link_init();
     store_load(&set);
     ui_init(&u, &set);
@@ -259,7 +261,11 @@ int main(void) {
         } else if (u.screen != SCR_CHARGE) {
             if (down & K_V) request(next_of(v_ids, sizeof v_ids));
             if (down & K_A) request(next_of(a_ids, sizeof a_ids));
-            if (down & K_NCV) request(next_of(n_ids, sizeof n_ids));
+            if ((k.down & K_NCV) && held >= 600 && !long_done) {
+                long_done = true;
+                if (w25q_save_screenshot(&u, t, band_px)) { pattern = BEEP_SHORT; t_beep = t; }
+            }
+            if ((up & K_NCV) && !long_done) request(next_of(n_ids, sizeof n_ids));
             if ((k.down & K_HOLD) && held >= 500 && !long_done) { long_done = true; ui_rel_toggle(&u, t); need_draw = true; }
             if ((up & K_HOLD) && !long_done) {
                 // Kısa basma döngüsü: Kapalı -> Manuel HOLD -> Oto-Tut (Auto-HOLD) -> Kapalı
