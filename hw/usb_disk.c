@@ -48,9 +48,10 @@ static const uint8_t *ep0_ptr;
 static uint16_t ep0_rem;
 static uint8_t  setup_req, setup_type, pending_addr, dev_cfg;
 
-enum { BOT_CBW = 0, BOT_DATA_IN, BOT_CSW };
+enum { BOT_CBW = 0, BOT_DATA_IN, BOT_DATA_OUT, BOT_CSW };
 static uint8_t  bot_state, csw_status, sense_key, sense_asc, ss_count;
-static uint32_t cbw_tag, cbw_data_len, tx_rem, cur_lba, cur_cnt;
+static uint8_t  ss_slots[W25Q_SS_SLOTS];
+static uint32_t cbw_tag, cbw_data_len, tx_rem, cur_lba, cur_cnt, wr_pos;
 static const uint8_t *tx_ptr;
 static bool running;
 
@@ -127,17 +128,22 @@ static void build_sector(uint32_t lba, uint8_t out[512]) {
                 d[11] = 0x08; // Volume Label
             } else if (e >= 1u && e <= ss_count) {
                 uint32_t idx = e - 1u;
-                uint32_t num = idx + 1u;
-                memcpy(d, "SHOT_000BMP", 11);
-                d[5] = (uint8_t)('0' + (num / 100u) % 10u);
-                d[6] = (uint8_t)('0' + (num / 10u) % 10u);
-                d[7] = (uint8_t)('0' + num % 10u);
-                d[11] = 0x01; // Read-Only
-                uint16_t cl = (uint16_t)(2u + idx * CLUST_PER_SHOT);
-                d[26] = (uint8_t)cl; d[27] = (uint8_t)(cl >> 8);
-                uint32_t sz = W25Q_SS_BMP_BYTES;
-                d[28] = (uint8_t)sz; d[29] = (uint8_t)(sz >> 8);
-                d[30] = (uint8_t)(sz >> 16); d[31] = (uint8_t)(sz >> 24);
+                uint8_t slot = ss_slots[idx];
+                if (slot == 0xFFu) {
+                    d[0] = 0xE5; // Silindi
+                } else {
+                    uint32_t num = (uint32_t)slot + 1u;
+                    memcpy(d, "SHOT_000BMP", 11);
+                    d[5] = (uint8_t)('0' + (num / 100u) % 10u);
+                    d[6] = (uint8_t)('0' + (num / 10u) % 10u);
+                    d[7] = (uint8_t)('0' + num % 10u);
+                    d[11] = 0x00; // Silinebilir
+                    uint16_t cl = (uint16_t)(2u + idx * CLUST_PER_SHOT);
+                    d[26] = (uint8_t)cl; d[27] = (uint8_t)(cl >> 8);
+                    uint32_t sz = W25Q_SS_BMP_BYTES;
+                    d[28] = (uint8_t)sz; d[29] = (uint8_t)(sz >> 8);
+                    d[30] = (uint8_t)(sz >> 16); d[31] = (uint8_t)(sz >> 24);
+                }
             }
         }
         return;
@@ -148,9 +154,9 @@ static void build_sector(uint32_t lba, uint8_t out[512]) {
         uint32_t sec_in_c = rel % CLUST_SECS;
         uint32_t idx = c / CLUST_PER_SHOT;
         uint32_t c_in_shot = c % CLUST_PER_SHOT;
-        if (idx < ss_count) {
+        if (idx < ss_count && ss_slots[idx] != 0xFFu) {
             uint32_t off = c_in_shot * (CLUST_SECS * 512u) + sec_in_c * 512u;
-            w25q_read_bytes(W25Q_SS_BASE + idx * W25Q_SS_STRIDE + off, out, 512u);
+            w25q_read_bytes(W25Q_SS_BASE + (uint32_t)ss_slots[idx] * W25Q_SS_STRIDE + off, out, 512u);
         }
     }
 }
@@ -217,7 +223,7 @@ static void handle_cbw(const uint8_t *cbw) {
         }
         case 0x1A: {
             memset(tx_scratch, 0, 4);
-            tx_scratch[0] = 3; tx_scratch[2] = 0x80; // Write-Protected bit!
+            tx_scratch[0] = 3; tx_scratch[2] = 0x00; // Silme desteği açık
             tx_ptr = tx_scratch; tx_rem = cbw_data_len < 4 ? cbw_data_len : 4;
             bot_state = BOT_DATA_IN;
             send_ep2_chunk();
@@ -232,6 +238,13 @@ static void handle_cbw(const uint8_t *cbw) {
             tx_ptr = tx_scratch; tx_rem = 512;
             bot_state = BOT_DATA_IN;
             send_ep2_chunk();
+            break;
+        case 0x2A: // WRITE_10 (Root dir'de 0xE5 silinen dosyaları W25Q64'ten siler)
+            cur_lba = ((uint32_t)cbw[17] << 24) | ((uint32_t)cbw[18] << 16) | ((uint32_t)cbw[19] << 8) | cbw[20];
+            cur_cnt = ((uint32_t)cbw[22] << 8) | cbw[23];
+            wr_pos = 0;
+            if (cur_cnt == 0) { send_csw(); break; }
+            bot_state = BOT_DATA_OUT;
             break;
         default:
             sense_key = 0x07; sense_asc = 0x27; // Write Protected / Unsupported
@@ -250,7 +263,7 @@ static void handle_cbw(const uint8_t *cbw) {
 
 void usb_disk_start(void) {
     if (running) return;
-    ss_count = w25q_ss_count();
+    ss_count = w25q_ss_list(ss_slots);
     bot_state = BOT_CBW;
     dev_cfg = 0; pending_addr = 0; setup_req = 0;
 
@@ -391,7 +404,29 @@ void usb_disk_poll(void) {
         } else if (ep == 3 && (st_reg & 0x40u)) {
             uint16_t rlen = U_RX_LEN;
             U_UEP3_RX_CTRL = (U_UEP3_RX_CTRL & ~0x03u) | 0x02u;
-            if (bot_state == BOT_CBW && rlen == 31u) handle_cbw(ep3_buf);
+            if (bot_state == BOT_CBW && rlen == 31u) {
+                handle_cbw(ep3_buf);
+            } else if (bot_state == BOT_DATA_OUT) {
+                uint16_t n = rlen;
+                if (wr_pos + n > 512u) n = (uint16_t)(512u - wr_pos);
+                memcpy(tx_scratch + wr_pos, ep3_buf, n);
+                wr_pos += n;
+                if (wr_pos >= 512u) {
+                    if (cur_lba >= ROOT_START_LBA && cur_lba < DATA_START_LBA) {
+                        uint32_t base_e = (cur_lba - ROOT_START_LBA) * 16u;
+                        for (uint32_t i = 0; i < 16u; i++) {
+                            uint32_t e = base_e + i;
+                            if (e >= 1u && e <= ss_count && ss_slots[e - 1u] != 0xFFu && tx_scratch[i * 32u] == 0xE5u) {
+                                w25q_delete_slot(ss_slots[e - 1u]);
+                                ss_slots[e - 1u] = 0xFFu;
+                            }
+                        }
+                    }
+                    cur_lba++;
+                    wr_pos = 0;
+                    if (--cur_cnt == 0) send_csw();
+                }
+            }
             U_UEP3_RX_CTRL = (U_UEP3_RX_CTRL & ~0x03u) | 0x00u;
         }
     }

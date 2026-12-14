@@ -5,6 +5,7 @@
 #include "../power/power.h"
 #include "../ui/beep.h"
 #include "adc.h"
+#include "gallery.h"
 #include "hw.h"
 #include "io.h"
 #include "link.h"
@@ -268,6 +269,11 @@ int main(void) {
                 voltdoom_run(band_px, u.set.buzzer != 0);
                 force_redraw = true;
                 u.screen = SCR_MAIN;
+                released = false;
+                need_draw = true;
+            } else if (u.screen == SCR_MENU && u.sel == MI_GALLERY && (down & (K_V | K_A))) {
+                gallery_run(&u, band_px);
+                force_redraw = true;
                 released = false;
                 need_draw = true;
             } else if (down && !(down & K_POWER) && ui_key(&u, menu_key(down))) {

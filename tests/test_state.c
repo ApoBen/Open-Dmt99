@@ -75,6 +75,7 @@ int main(void) {
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_VIEW && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_LIST && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_GRAPH && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_MAIN);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_WIFI && ui_key(&u, KEY_LEFT) && u.set.wifi_en == 0 && ui_key(&u, KEY_RIGHT) && u.set.wifi_en == 1);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_BLE && ui_key(&u, KEY_LEFT) && u.set.ble_en == 0 && ui_key(&u, KEY_RIGHT) && u.set.ble_en == 1);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_GALLERY);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_INFO);
     assert(!ui_key(&u, KEY_RIGHT) && u.screen == SCR_INFO);
     assert(!ui_key(&u, KEY_OK) && u.screen == SCR_MENU && u.sel == MI_INFO);

@@ -9,7 +9,8 @@
 #define SPI_STATR (SPI1_BASE + 0x08u)
 #define SPI_DATAR (SPI1_BASE + 0x0Cu)
 
-#define META_MAGIC 0xD9535331u // "D9SS1"
+#define META_MAGIC_V1 0xD9535331u // "D9SS1" (eski: sadece count)
+#define META_MAGIC    0xD9535332u // "D9SS2" (48-bit slot bitmap)
 
 static bool w25q_ok;
 
@@ -107,15 +108,32 @@ typedef struct {
     uint32_t magic;
     uint32_t count;
     uint32_t next_slot;
+    uint32_t pad;
+    uint64_t used_mask;
 } ss_meta_t;
+
+static void meta_save(const ss_meta_t *m) {
+    w25q_erase_4k(0u);
+    w25q_prog_page(0u, (const uint8_t *)m, sizeof *m);
+}
 
 static void meta_load(ss_meta_t *m) {
     w25q_read(0u, (uint8_t *)m, sizeof *m);
+    if (m->magic == META_MAGIC_V1 && m->next_slot < W25Q_SS_SLOTS) {
+        uint32_t c = m->count > W25Q_SS_SLOTS ? W25Q_SS_SLOTS : m->count;
+        m->magic = META_MAGIC;
+        m->pad = 0;
+        m->used_mask = (c >= 48u) ? 0x0000FFFFFFFFFFFFULL : ((1ULL << c) - 1ULL);
+        return;
+    }
     if (m->magic != META_MAGIC || m->next_slot >= W25Q_SS_SLOTS) {
         m->magic = META_MAGIC;
         m->count = 0;
         m->next_slot = 0;
+        m->pad = 0;
+        m->used_mask = 0;
     }
+    m->used_mask &= 0x0000FFFFFFFFFFFFULL;
 }
 
 void w25q_read_bytes(uint32_t addr, uint8_t *buf, uint32_t len) {
@@ -126,18 +144,54 @@ void w25q_read_bytes(uint32_t addr, uint8_t *buf, uint32_t len) {
     w25q_read(addr, buf, len);
 }
 
-uint8_t w25q_ss_count(void) {
+uint8_t w25q_ss_list(uint8_t out_slots[W25Q_SS_SLOTS]) {
     if (!w25q_ok) return 0;
     ss_meta_t m;
     meta_load(&m);
-    return (uint8_t)(m.count > W25Q_SS_SLOTS ? W25Q_SS_SLOTS : m.count);
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < W25Q_SS_SLOTS; i++) {
+        if (m.used_mask & (1ULL << i)) {
+            if (out_slots) out_slots[n] = i;
+            n++;
+        }
+    }
+    return n;
+}
+
+uint8_t w25q_ss_count(void) {
+    return w25q_ss_list(0);
+}
+
+bool w25q_delete_slot(uint8_t slot) {
+    if (!w25q_ok || slot >= W25Q_SS_SLOTS) return false;
+    ss_meta_t m;
+    meta_load(&m);
+    if (!(m.used_mask & (1ULL << slot))) return false;
+    m.used_mask &= ~(1ULL << slot);
+    uint32_t c = 0;
+    for (uint8_t i = 0; i < W25Q_SS_SLOTS; i++) if (m.used_mask & (1ULL << i)) c++;
+    m.count = c;
+    meta_save(&m);
+    return true;
+}
+
+void w25q_delete_all(void) {
+    if (!w25q_ok) return;
+    ss_meta_t m = {META_MAGIC, 0, 0, 0, 0};
+    meta_save(&m);
 }
 
 bool w25q_save_screenshot(const ui_t *u, uint32_t now_ms, uint16_t *band_px) {
     if (!w25q_ok && !w25q_init()) return false;
     ss_meta_t m;
     meta_load(&m);
-    uint32_t base = W25Q_SS_BASE + m.next_slot * W25Q_SS_STRIDE;
+    // Önce boş bir slot ara; hepsi doluysa next_slot'un üzerine yaz
+    uint32_t slot = m.next_slot;
+    for (uint32_t i = 0; i < W25Q_SS_SLOTS; i++) {
+        uint32_t cand = (m.next_slot + i) % W25Q_SS_SLOTS;
+        if (!(m.used_mask & (1ULL << cand))) { slot = cand; break; }
+    }
+    uint32_t base = W25Q_SS_BASE + slot * W25Q_SS_STRIDE;
 
     // 38 x 4 KB = 155,648 B (> 153,670 B BMP)
     for (uint32_t s = 0; s < 38u; s++) {
@@ -188,9 +242,11 @@ bool w25q_save_screenshot(const ui_t *u, uint32_t now_ms, uint16_t *band_px) {
         w25q_prog_page(base + wr_off, pg, pg_len);
     }
 
-    m.next_slot = (m.next_slot + 1u) % W25Q_SS_SLOTS;
-    if (m.count < W25Q_SS_SLOTS) m.count++;
-    w25q_erase_4k(0u);
-    w25q_prog_page(0u, (const uint8_t *)&m, sizeof m);
+    m.used_mask |= (1ULL << slot);
+    m.next_slot = (slot + 1u) % W25Q_SS_SLOTS;
+    uint32_t c = 0;
+    for (uint8_t i = 0; i < W25Q_SS_SLOTS; i++) if (m.used_mask & (1ULL << i)) c++;
+    m.count = c;
+    meta_save(&m);
     return true;
 }

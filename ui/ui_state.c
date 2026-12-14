@@ -156,6 +156,7 @@ bool ui_key(ui_t *u, int key) {
     else if (key == KEY_OK) u->screen = SCR_MAIN;
     else if (key == KEY_LEFT || key == KEY_RIGHT) {
         if (u->sel == MI_INFO) { u->screen = SCR_INFO; return false; }
+        if (u->sel == MI_GALLERY) return false;
         settings_t old = u->set;
         change(&u->set, u->sel, key == KEY_RIGHT ? 1 : -1);
         return memcmp(&old, &u->set, sizeof old) != 0;

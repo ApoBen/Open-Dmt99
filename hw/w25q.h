@@ -12,8 +12,11 @@
 #define W25Q_SS_STRIDE    0x00028000u // 160 KB
 #define W25Q_SS_BMP_BYTES 153670u
 
-bool w25q_init(void); // JEDEC ID doğrular (0xEF4017)
+bool w25q_init(void); // JEDEC ID doğrular (tüm uyumlu SPI NOR Flash çipleri)
 uint8_t w25q_ss_count(void);
+uint8_t w25q_ss_list(uint8_t out_slots[W25Q_SS_SLOTS]);
+bool w25q_delete_slot(uint8_t slot);
+void w25q_delete_all(void);
 void w25q_read_bytes(uint32_t addr, uint8_t *buf, uint32_t len);
 bool w25q_save_screenshot(const ui_t *u, uint32_t now_ms, uint16_t *band_px);
 #endif

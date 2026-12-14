@@ -80,6 +80,7 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(OFF, "Kapalı", "Off") \
     X(WIFI, "Wi-Fi", "Wi-Fi") \
     X(BLE, "BLE", "BLE") \
+    X(GALLERY, "Dosyalar (SS)", "Files (SS)") \
     X(INFO, "Sistem bilgisi", "System info") \
     X(INFO_OPEN, "Aç >", "Open >") \
     X(INFO_BACK, "Geri dönmek için bir tuşa basın", "Press any key to return")
