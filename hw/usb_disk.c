@@ -362,6 +362,77 @@ void usb_disk_poll(void) {
     uint8_t st_reg = U_INT_ST;
     uint8_t tok = st_reg & 0x30u;
     uint8_t ep  = st_reg & 0x0Fu;
+    // EP3 OUT için INT_BUSY koruması: önce EP3'ü NAK yap ve DMA buffer'ı kopyala, SONRA TRANSFER flag'ini temizle!
+    if (tok == 0x00u && ep == 3u) {
+        U_UEP3_RX_CTRL = (U_UEP3_RX_CTRL & ~0x03u) | 0x02u;
+        uint16_t rlen = U_RX_LEN;
+        uint8_t rx_copy[64];
+        if (rlen > 64u) rlen = 64u;
+        memcpy(rx_copy, ep3_buf, rlen);
+        U_INT_FG = 0x02u;
+        if (st_reg & 0x40u) {
+            if (bot_state == BOT_CBW && rlen == 31u) {
+                handle_cbw(rx_copy);
+            } else if (bot_state == BOT_DATA_OUT) {
+                uint16_t n = rlen;
+                if (wr_pos + n > 512u) n = (uint16_t)(512u - wr_pos);
+                memcpy(tx_scratch + wr_pos, rx_copy, n);
+                wr_pos += n;
+                if (wr_pos >= 512u) {
+                    if (cur_lba >= ROOT_START_LBA && cur_lba < DATA_START_LBA) {
+                        uint32_t base_e = (cur_lba - ROOT_START_LBA) * 16u;
+                        for (uint32_t i = 0; i < 16u; i++) {
+                            uint32_t e = base_e + i;
+                            const uint8_t *d = tx_scratch + i * 32u;
+                            if (e >= 1u && e <= ss_count && ss_slots[e - 1u] != 0xFFu && d[0] == 0xE5u) {
+                                w25q_delete_slot(ss_slots[e - 1u]);
+                                ss_slots[e - 1u] = 0xFFu;
+                            } else if (e > ss_count && e <= (uint32_t)ss_count + nes_cnt &&
+                                       nes_map[e - 1u - ss_count] != 0xFFu && d[0] == 0xE5u) {
+                                uint32_t nidx = e - 1u - ss_count;
+                                w25q_nes_delete_slot(nes_map[nidx]);
+                                nes_map[nidx] = 0xFFu;
+                            } else if (e > (uint32_t)ss_count + nes_cnt && nes_wr_slot >= 0 &&
+                                       d[0] != 0 && d[0] != 0xE5u && d[11] != 0x0Fu &&
+                                       d[8] == 'N' && d[9] == 'E' && d[10] == 'S') {
+                                uint32_t fsz = (uint32_t)d[28] | ((uint32_t)d[29] << 8) |
+                                               ((uint32_t)d[30] << 16) | ((uint32_t)d[31] << 24);
+                                if (fsz >= 16400u && fsz <= W25Q_NES_MAX_BYTES) {
+                                    w25q_nes_commit_slot((uint8_t)nes_wr_slot, (const char *)d, fsz);
+                                    nes_tbl[nes_wr_slot].used = 1;
+                                    nes_tbl[nes_wr_slot].size = fsz;
+                                    memcpy(nes_tbl[nes_wr_slot].name, d, 11);
+                                    if (nes_cnt < W25Q_NES_SLOTS) nes_map[nes_cnt++] = (uint8_t)nes_wr_slot;
+                                    nes_wr_slot = -1;
+                                }
+                            }
+                        }
+                    } else if (cur_lba >= DATA_START_LBA) {
+                        if (tx_scratch[0] == 'N' && tx_scratch[1] == 'E' && tx_scratch[2] == 'S' && tx_scratch[3] == 0x1Au) {
+                            char tmp_name[11] = {'N','E','W','_','R','O','M',' ','N','E','S'};
+                            int sl = w25q_nes_alloc_slot(tmp_name);
+                            if (sl >= 0) {
+                                nes_wr_slot = (int8_t)sl;
+                                nes_wr_base_lba = cur_lba;
+                            }
+                        }
+                        if (nes_wr_slot >= 0 && cur_lba >= nes_wr_base_lba) {
+                            uint32_t off = (cur_lba - nes_wr_base_lba) * 512u;
+                            if (off < W25Q_NES_MAX_BYTES) {
+                                if ((off & 4095u) == 0u) w25q_nes_erase_4k((uint8_t)nes_wr_slot, off);
+                                w25q_nes_write_page((uint8_t)nes_wr_slot, off, tx_scratch, 512u);
+                            }
+                        }
+                    }
+                    cur_lba++;
+                    wr_pos = 0;
+                    if (--cur_cnt == 0) send_csw();
+                }
+            }
+        }
+        U_UEP3_RX_CTRL = (U_UEP3_RX_CTRL & ~0x03u) | 0x00u;
+        return;
+    }
     U_INT_FG = 0x02u;
 
     if (tok == 0x30u) { // SETUP (always EP0; CH32V303 INT_ST low nibble can be 0xE)
@@ -446,68 +517,6 @@ void usb_disk_poll(void) {
     } else if (tok == 0x00u) {
         if (ep == 0) {
             U_UEP0_RX_CTRL = 0x00u; U_UEP0_TX_CTRL = 0x02u;
-        } else if (ep == 3 && (st_reg & 0x40u)) {
-            uint16_t rlen = U_RX_LEN;
-            U_UEP3_RX_CTRL = (U_UEP3_RX_CTRL & ~0x03u) | 0x02u;
-            if (bot_state == BOT_CBW && rlen == 31u) {
-                handle_cbw(ep3_buf);
-            } else if (bot_state == BOT_DATA_OUT) {
-                uint16_t n = rlen;
-                if (wr_pos + n > 512u) n = (uint16_t)(512u - wr_pos);
-                memcpy(tx_scratch + wr_pos, ep3_buf, n);
-                wr_pos += n;
-                if (wr_pos >= 512u) {
-                    if (cur_lba >= ROOT_START_LBA && cur_lba < DATA_START_LBA) {
-                        uint32_t base_e = (cur_lba - ROOT_START_LBA) * 16u;
-                        for (uint32_t i = 0; i < 16u; i++) {
-                            uint32_t e = base_e + i;
-                            const uint8_t *d = tx_scratch + i * 32u;
-                            if (e >= 1u && e <= ss_count && ss_slots[e - 1u] != 0xFFu && d[0] == 0xE5u) {
-                                w25q_delete_slot(ss_slots[e - 1u]);
-                                ss_slots[e - 1u] = 0xFFu;
-                            } else if (e > ss_count && e <= (uint32_t)ss_count + nes_cnt &&
-                                       nes_map[e - 1u - ss_count] != 0xFFu && d[0] == 0xE5u) {
-                                uint32_t nidx = e - 1u - ss_count;
-                                w25q_nes_delete_slot(nes_map[nidx]);
-                                nes_map[nidx] = 0xFFu;
-                            } else if (e >= 1u && nes_wr_slot >= 0 && d[0] != 0 && d[0] != 0xE5u &&
-                                       d[11] != 0x0Fu && d[8] == 'N' && d[9] == 'E' && d[10] == 'S') {
-                                uint32_t fsz = (uint32_t)d[28] | ((uint32_t)d[29] << 8) |
-                                               ((uint32_t)d[30] << 16) | ((uint32_t)d[31] << 24);
-                                if (fsz >= 16400u && fsz <= W25Q_NES_MAX_BYTES) {
-                                    w25q_nes_commit_slot((uint8_t)nes_wr_slot, (const char *)d, fsz);
-                                    nes_tbl[nes_wr_slot].used = 1;
-                                    nes_tbl[nes_wr_slot].size = fsz;
-                                    memcpy(nes_tbl[nes_wr_slot].name, d, 11);
-                                    nes_wr_slot = -1;
-                                }
-                            }
-                        }
-                    } else if (cur_lba >= DATA_START_LBA) {
-                        // iNES sihirli başlığı ("NES\x1A") yakalanınca yeni .NES ROM yazımını başlat
-                        if (tx_scratch[0] == 'N' && tx_scratch[1] == 'E' && tx_scratch[2] == 'S' && tx_scratch[3] == 0x1Au) {
-                            char tmp_name[11] = {'N','E','W','_','R','O','M',' ','N','E','S'};
-                            int sl = w25q_nes_alloc_slot(tmp_name);
-                            if (sl >= 0) {
-                                nes_wr_slot = (int8_t)sl;
-                                nes_wr_base_lba = cur_lba;
-                            }
-                        }
-                        if (nes_wr_slot >= 0 && cur_lba >= nes_wr_base_lba) {
-                            uint32_t off = (cur_lba - nes_wr_base_lba) * 512u;
-                            if (off < W25Q_NES_MAX_BYTES) {
-                                // Her 4 KB sınırında yalnızca o sektörü sil (~40 ms -> USB timeout olmaz!)
-                                if ((off & 4095u) == 0u) w25q_nes_erase_4k((uint8_t)nes_wr_slot, off);
-                                w25q_nes_write_page((uint8_t)nes_wr_slot, off, tx_scratch, 512u);
-                            }
-                        }
-                    }
-                    cur_lba++;
-                    wr_pos = 0;
-                    if (--cur_cnt == 0) send_csw();
-                }
-            }
-            U_UEP3_RX_CTRL = (U_UEP3_RX_CTRL & ~0x03u) | 0x00u;
         }
     }
 }
