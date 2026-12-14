@@ -14,21 +14,32 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,19 +47,26 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlin.math.abs
 
-private val BgDark = Color(0xFF0D1117)
-private val CardDark = Color(0xFF161B22)
-private val BorderDark = Color(0xFF30363D)
-private val AccentBlue = Color(0xFF58A6FF)
-private val OkGreen = Color(0xFF3FB950)
-private val WarnRed = Color(0xFFF85149)
-private val TextMain = Color(0xFFE6EDF3)
-private val TextDim = Color(0xFF8B949E)
+// Precision Instrument Dark Palette (Keysight / Tektronix inspired)
+private val ChassisBg = Color(0xFF090C10)
+private val PanelBg = Color(0xFF10151C)
+private val DisplayBg = Color(0xFF05070A)
+private val Hairline = Color(0xFF1E2631)
+private val HairlineHi = Color(0xFF2E3A4A)
+private val CyanTrace = Color(0xFF00D4FF)
+private val AmberHold = Color(0xFFFFB020)
+private val SignalGreen = Color(0xFF00E676)
+private val FaultRed = Color(0xFFFF3B30)
+private val InkMain = Color(0xFFEDF2F7)
+private val InkMuted = Color(0xFF6B7785)
+private val InkDim = Color(0xFF3A4451)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,11 +74,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = AccentBlue,
-                    background = BgDark,
-                    surface = CardDark,
-                    onBackground = TextMain,
-                    onSurface = TextMain
+                    primary = CyanTrace,
+                    background = ChassisBg,
+                    surface = PanelBg,
+                    onBackground = InkMain,
+                    onSurface = InkMain
                 )
             ) {
                 OpenDmt99App()
@@ -78,7 +96,7 @@ fun OpenDmt99App() {
     var tab by remember { mutableIntStateOf(0) }
     var useBle by remember { mutableStateOf(false) }
     var wifiIp by remember { mutableStateOf("192.168.0.70") }
-    var connStatus by remember { mutableStateOf("Bağlantı bekleniyor...") }
+    var connLabel by remember { mutableStateOf("OFFLINE") }
     var connected by remember { mutableStateOf(false) }
 
     var reading by remember { mutableStateOf(MeterReading()) }
@@ -94,9 +112,12 @@ fun OpenDmt99App() {
 
     var ssBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var ssBusy by remember { mutableStateOf(false) }
-    var ssMsg by remember { mutableStateOf("") }
+    var ssInfo by remember { mutableStateOf("320x240 RGB565 · HAZIR") }
 
-    var statusJson by remember { mutableStateOf("") }
+    var devVer by remember { mutableStateOf("--") }
+    var devSlot by remember { mutableStateOf("--") }
+    var devUptime by remember { mutableStateOf("--") }
+    var devRx by remember { mutableStateOf("--") }
     var otaMsg by remember { mutableStateOf("") }
     var otaBusy by remember { mutableStateOf(false) }
     var otaEndpoint by remember { mutableStateOf("/ota/esp32") }
@@ -125,14 +146,12 @@ fun OpenDmt99App() {
     val bleClient = remember {
         BleClient(
             context = context,
-            onState = { msg, ok -> connStatus = msg; connected = ok },
+            onState = { msg, ok -> connLabel = if (ok) "BLE · BAĞLI" else msg.uppercase(Locale.US); connected = ok },
             onReading = { r -> onNewReading(r) }
         )
     }
 
-    DisposableEffect(Unit) {
-        onDispose { bleClient.disconnect() }
-    }
+    DisposableEffect(Unit) { onDispose { bleClient.disconnect() } }
 
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -141,7 +160,7 @@ fun OpenDmt99App() {
             useBle = true
             bleClient.startScan()
         } else {
-            connStatus = "Bluetooth izni reddedildi"
+            connLabel = "BLE İZİN YOK"
         }
     }
 
@@ -151,23 +170,22 @@ fun OpenDmt99App() {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             otaBusy = true
-            otaMsg = "Dosya okunuyor ve gönderiliyor..."
+            otaMsg = "YÜKLENİYOR..."
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             if (bytes == null || bytes.isEmpty()) {
-                otaMsg = "Dosya okunamadı"
+                otaMsg = "DOSYA OKUNAMADI"
                 otaBusy = false
                 return@launch
             }
             val res = wifi.uploadBinary(wifiIp.trim(), otaEndpoint, bytes)
             otaMsg = res.fold(
-                onSuccess = { "Başarılı (${bytes.size} B): $it" },
-                onFailure = { "Hata: ${it.message}" }
+                onSuccess = { "OK (${bytes.size} B) · $it" },
+                onFailure = { "HATA · ${it.message}" }
             )
             otaBusy = false
         }
     }
 
-    // Wi-Fi 4 Hz canlı okuma döngüsü (BLE kapalıyken)
     LaunchedEffect(useBle, wifiIp) {
         if (useBle) return@LaunchedEffect
         bleClient.disconnect()
@@ -175,59 +193,84 @@ fun OpenDmt99App() {
             val res = wifi.fetchMeter(wifiIp.trim())
             res.onSuccess { r ->
                 connected = true
-                connStatus = "Wi-Fi bağlı ($wifiIp)"
+                connLabel = "LAN · $wifiIp"
                 onNewReading(r)
             }.onFailure {
                 connected = false
-                connStatus = "Wi-Fi bekleniyor ($wifiIp)"
+                connLabel = "OFFLINE"
             }
             delay(250)
         }
     }
 
-    Scaffold(
-        containerColor = BgDark,
-        topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(CardDark)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ChassisBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        // Üst Cihaz Durum Şeridi
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(PanelBg)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (connected) SignalGreen else InkDim)
+                )
                 Column {
-                    Text("OPEN-DMT99", color = AccentBlue, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text(connStatus, color = if (connected) OkGreen else TextDim, fontSize = 12.sp)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(BgDark)
-                            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text("${reading.battery}%", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        },
-        bottomBar = {
-            NavigationBar(containerColor = CardDark) {
-                val labels = listOf("Ölçüm", "Ekran", "Kayıt", "Ayar/OTA")
-                labels.forEachIndexed { idx, label ->
-                    NavigationBarItem(
-                        selected = tab == idx,
-                        onClick = { tab = idx },
-                        icon = { Text(listOf("⚡", "📷", "📊", "⚙")[idx], fontSize = 18.sp) },
-                        label = { Text(label, fontSize = 11.sp) }
+                    Text(
+                        "OPEN-DMT99",
+                        color = InkMain,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.5.sp
+                    )
+                    Text(
+                        connLabel,
+                        color = if (connected) CyanTrace else InkMuted,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace
                     )
                 }
             }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Hızlı BLE / LAN geçişi
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(DisplayBg)
+                        .border(1.dp, Hairline, RoundedCornerShape(4.dp))
+                ) {
+                    ModeChip("BLE", useBle) {
+                        val perms = if (Build.VERSION.SDK_INT >= 31) {
+                            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+                        } else {
+                            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+                        }
+                        permLauncher.launch(perms)
+                    }
+                    ModeChip("LAN", !useBle) {
+                        useBle = false
+                        bleClient.disconnect()
+                    }
+                }
+                BatteryIndicator(reading.battery)
+            }
         }
-    ) { pad ->
-        Box(modifier = Modifier.fillMaxSize().padding(pad).padding(14.dp)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+
+        // Ana İçerik Alanı
+        Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(12.dp)) {
             when (tab) {
                 0 -> LiveMeterTab(
                     reading = reading,
@@ -242,19 +285,23 @@ fun OpenDmt99App() {
                 1 -> ScreenshotTab(
                     bitmap = ssBitmap,
                     busy = ssBusy,
-                    msg = ssMsg,
+                    info = ssInfo,
                     onCapture = {
                         scope.launch {
-                            ssBusy = true; ssMsg = "DMT-99 ekranı çekiliyor..."
+                            ssBusy = true; ssInfo = "YAKALANIYOR..."
                             val res = wifi.fetchScreenshot(wifiIp.trim())
-                            res.onSuccess { bmp -> ssBitmap = bmp; ssMsg = "320×240 ekran görüntüsü alındı" }
-                                .onFailure { e -> ssMsg = "Hata: ${e.message}" }
+                            res.onSuccess { bmp ->
+                                ssBitmap = bmp
+                                ssInfo = "320x240 RGB565 · ${SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())}"
+                            }.onFailure { e ->
+                                ssInfo = "HATA · ${e.message}"
+                            }
                             ssBusy = false
                         }
                     },
                     onShare = {
                         val bmp = ssBitmap ?: return@ScreenshotTab
-                        val f = File(context.cacheDir, "dmt99_screen_${System.currentTimeMillis()}.png")
+                        val f = File(context.cacheDir, "dmt99_${System.currentTimeMillis()}.png")
                         FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
                         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -262,7 +309,7 @@ fun OpenDmt99App() {
                             putExtra(Intent.EXTRA_STREAM, uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        context.startActivity(Intent.createChooser(intent, "Ekran Görüntüsünü Paylaş"))
+                        context.startActivity(Intent.createChooser(intent, "PNG Paylaş"))
                     }
                 )
                 2 -> DataloggerTab(
@@ -287,28 +334,28 @@ fun OpenDmt99App() {
                         context.startActivity(Intent.createChooser(intent, "CSV Dışa Aktar"))
                     }
                 )
-                3 -> SettingsOtaTab(
-                    useBle = useBle,
+                3 -> DeviceOtaTab(
                     wifiIp = wifiIp,
-                    statusJson = statusJson,
+                    devVer = devVer,
+                    devSlot = devSlot,
+                    devUptime = devUptime,
+                    devRx = devRx,
                     otaBusy = otaBusy,
                     otaMsg = otaMsg,
                     onIpChange = { wifiIp = it },
-                    onConnectBle = {
-                        val perms = if (Build.VERSION.SDK_INT >= 31) {
-                            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-                        } else {
-                            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-                        }
-                        permLauncher.launch(perms)
-                    },
-                    onConnectWifi = {
-                        useBle = false
-                        bleClient.disconnect()
-                    },
                     onRefreshStatus = {
                         scope.launch {
-                            statusJson = wifi.fetchStatus(wifiIp.trim()).getOrElse { "Hata: ${it.message}" }
+                            wifi.fetchStatus(wifiIp.trim()).onSuccess { raw ->
+                                runCatching {
+                                    val j = JSONObject(raw)
+                                    devVer = j.optString("ver", "--")
+                                    devSlot = j.optString("slot", "--")
+                                    devUptime = "${j.optLong("uptime_s", 0)} s"
+                                    devRx = "${j.optLong("dmt_rx", 0)} pkt"
+                                }
+                            }.onFailure {
+                                devVer = "OFFLINE"
+                            }
                         }
                     },
                     onPickOta = { ep ->
@@ -316,6 +363,132 @@ fun OpenDmt99App() {
                         otaPicker.launch("*/*")
                     }
                 )
+            }
+        }
+
+        // Alt Teknik Sekme Çubuğu (Özel Vektör İkonlar, Sıfır Emoji)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(PanelBg)
+                .height(58.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val labels = listOf("ÖLÇÜM", "EKRAN", "KAYIT", "CİHAZ")
+            labels.forEachIndexed { idx, label ->
+                val active = tab == idx
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable { tab = idx },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(if (active) CyanTrace else Color.Transparent)
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TabVectorIcon(idx, if (active) CyanTrace else InkMuted)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        label,
+                        color = if (active) InkMain else InkMuted,
+                        fontSize = 10.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 0.8.sp
+                    )
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeChip(text: String, active: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .background(if (active) CyanTrace.copy(alpha = 0.18f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text,
+            color = if (active) CyanTrace else InkMuted,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
+    }
+}
+
+@Composable
+private fun BatteryIndicator(pct: Int) {
+    val clamped = pct.coerceIn(0, 100)
+    val col = when {
+        clamped <= 15 -> FaultRed
+        clamped <= 30 -> AmberHold
+        else -> SignalGreen
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Canvas(modifier = Modifier.size(22.dp, 11.dp)) {
+            drawRoundRect(
+                color = InkMuted,
+                topLeft = Offset(0f, 0f),
+                size = Size(size.width - 3f, size.height),
+                cornerRadius = CornerRadius(2f, 2f),
+                style = Stroke(width = 1.5f)
+            )
+            drawRect(color = InkMuted, topLeft = Offset(size.width - 2.5f, size.height * 0.28f), size = Size(2.5f, size.height * 0.44f))
+            val fillW = ((size.width - 7f) * clamped / 100f).coerceAtLeast(0f)
+            if (fillW > 0f) {
+                drawRect(color = col, topLeft = Offset(2f, 2f), size = Size(fillW, size.height - 4f))
+            }
+        }
+        Text("$clamped%", color = InkMain, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+    }
+}
+
+@Composable
+private fun TabVectorIcon(index: Int, color: Color) {
+    Canvas(modifier = Modifier.size(18.dp)) {
+        val sw = 1.75.dp.toPx()
+        val w = size.width
+        val h = size.height
+        when (index) {
+            0 -> { // Osiloskop dalga formu
+                val p = Path().apply {
+                    moveTo(0f, h * 0.55f)
+                    lineTo(w * 0.25f, h * 0.55f)
+                    lineTo(w * 0.40f, h * 0.15f)
+                    lineTo(w * 0.60f, h * 0.85f)
+                    lineTo(w * 0.75f, h * 0.55f)
+                    lineTo(w, h * 0.55f)
+                }
+                drawPath(p, color, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            1 -> { // Ekran çerçevesi (viewfinder)
+                drawRoundRect(color, Offset(1f, h * 0.15f), Size(w - 2f, h * 0.7f), CornerRadius(2f, 2f), style = Stroke(sw))
+                drawCircle(color, radius = h * 0.16f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(sw))
+            }
+            2 -> { // Datalogger satırları
+                for (i in 0..2) {
+                    val y = h * (0.22f + i * 0.28f)
+                    drawLine(color, Offset(1f, y), Offset(w - 1f, y), sw, StrokeCap.Round)
+                }
+            }
+            3 -> { // Cihaz / Port bağlantısı
+                drawRect(color, Offset(w * 0.2f, h * 0.2f), Size(w * 0.6f, h * 0.6f), style = Stroke(sw))
+                drawLine(color, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h * 0.2f), sw)
+                drawLine(color, Offset(w * 0.5f, h * 0.8f), Offset(w * 0.5f, h), sw)
+                drawLine(color, Offset(0f, h * 0.5f), Offset(w * 0.2f, h * 0.5f), sw)
+                drawLine(color, Offset(w * 0.8f, h * 0.5f), Offset(w, h * 0.5f), sw)
             }
         }
     }
@@ -330,91 +503,179 @@ private fun LiveMeterTab(
     statAvg: Double?,
     onResetStats: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
-        // Ana dijital ölçüm kartı
+    val danger = reading.isHv || reading.isShort
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+        // Gömülü OLED Ölçüm Paneli
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(CardDark)
-                .border(1.dp, if (reading.isHv || reading.isShort) WarnRed else BorderDark, RoundedCornerShape(16.dp))
-                .padding(18.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(DisplayBg)
+                .border(1.dp, if (danger) FaultRed else HairlineHi, RoundedCornerShape(6.dp))
+                .padding(14.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(reading.modeName, color = AccentBlue, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    reading.modeName.uppercase(Locale.US),
+                    color = CyanTrace,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 1.sp
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (reading.isHv) BadgePill("HV!", WarnRed)
-                    if (reading.isShort) BadgePill("KISA DEVRE", WarnRed)
-                    if (reading.isHold) BadgePill("HOLD", AccentBlue)
-                    if (reading.isRel) BadgePill("REL", OkGreen)
+                    Annunciator("HOLD", reading.isHold, AmberHold)
+                    Annunciator("REL", reading.isRel, SignalGreen)
+                    Annunciator("HV!", reading.isHv, FaultRed)
+                    if (reading.isShort) Annunciator("SHORT", true, FaultRed)
                 }
             }
-            Spacer(Modifier.height(10.dp))
+
+            Spacer(Modifier.height(6.dp))
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.End,
-                modifier = Modifier.fillMaxWidth()
+                horizontalArrangement = Arrangement.End
             ) {
                 Text(
                     text = reading.formattedValue,
-                    color = if (reading.isHv || reading.isShort) WarnRed else TextMain,
-                    fontSize = 54.sp,
+                    color = if (danger) FaultRed else InkMain,
+                    fontSize = 60.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = reading.unitStr,
-                    color = AccentBlue,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    color = if (danger) FaultRed else CyanTrace,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(bottom = 10.dp)
                 )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            Spacer(Modifier.height(8.dp))
+            // Saf dijital alt telemetri satırı: PK-PK (MAX-MIN), RX paket sayacı, durum
+            val pkpk = if (statMin != null && statMax != null) {
+                String.format(Locale.US, "%.3f %s", statMax - statMin, reading.unitStr).trim()
+            } else "---"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("PK-PK $pkpk", color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Text("RX #${reading.rxCount}", color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             }
         }
 
-        // Min / Ort / Maks kartları
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            StatCard("MİN", statMin?.let { String.format(Locale.US, "%.3f", it) } ?: "--", Modifier.weight(1f))
-            StatCard("ORT", statAvg?.let { String.format(Locale.US, "%.3f", it) } ?: "--", Modifier.weight(1f))
-            StatCard("MAKS", statMax?.let { String.format(Locale.US, "%.3f", it) } ?: "--", Modifier.weight(1f))
+        // Tek Şerit MİN / ORT / MAKS Tablosu
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(PanelBg)
+                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+                .height(IntrinsicSize.Min)
+        ) {
+            StatCell("MIN", statMin?.let { String.format(Locale.US, "%.3f", it) } ?: "---", Modifier.weight(1f))
+            Box(Modifier.fillMaxHeight().width(1.dp).background(Hairline))
+            StatCell("AVG", statAvg?.let { String.format(Locale.US, "%.3f", it) } ?: "---", Modifier.weight(1f))
+            Box(Modifier.fillMaxHeight().width(1.dp).background(Hairline))
+            StatCell("MAX", statMax?.let { String.format(Locale.US, "%.3f", it) } ?: "---", Modifier.weight(1f))
         }
 
-        // Canlı grafik (son 120 örnek)
+        // Osiloskop Tarzı Canlı Trend Grafiği
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(CardDark)
-                .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
-                .padding(12.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(DisplayBg)
+                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+                .padding(10.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Canlı Grafik (${history.size} örnek)", color = TextDim, fontSize = 12.sp)
-                TextButton(onClick = onResetStats, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                    Text("Sıfırla", fontSize = 12.sp)
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "TREND · ${history.size}/120",
+                    color = InkMuted,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    "SIFIRLA",
+                    color = CyanTrace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.clickable(onClick = onResetStats).padding(4.dp)
+                )
             }
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                // Yatay ızgara çizgileri
-                for (i in 0..4) {
-                    val y = h * i / 4f
-                    drawLine(BorderDark, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
-                }
-                if (history.size >= 2) {
-                    val minV = history.min()
-                    val maxV = history.max()
-                    val span = (maxV - minV).let { if (it < 1e-6) 1.0 else it }
-                    val path = Path()
-                    history.forEachIndexed { i, v ->
-                        val x = w * i / (history.size - 1).toFloat()
-                        val y = h - ((v - minV) / span * (h - 16f) + 8f).toFloat()
-                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            Spacer(Modifier.height(4.dp))
+            Box(modifier = Modifier.fillMaxSize()) {
+                val minV = history.minOrNull()
+                val maxV = history.maxOrNull()
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(4f, 6f), 0f)
+                    for (i in 0..4) {
+                        val y = h * i / 4f
+                        drawLine(Hairline, Offset(0f, y), Offset(w, y), 1f, pathEffect = dash)
                     }
-                    drawPath(path, AccentBlue, style = Stroke(width = 4f))
+                    for (i in 1..7) {
+                        val x = w * i / 8f
+                        drawLine(Hairline, Offset(x, 0f), Offset(x, h), 1f, pathEffect = dash)
+                    }
+                    if (history.size >= 2 && minV != null && maxV != null) {
+                        val span = (maxV - minV).let { if (it < 1e-6) 1.0 else it }
+                        val linePath = Path()
+                        val fillPath = Path()
+                        history.forEachIndexed { i, v ->
+                            val x = w * i / (history.size - 1).toFloat()
+                            val y = h - ((v - minV) / span * (h - 14f) + 7f).toFloat()
+                            if (i == 0) {
+                                linePath.moveTo(x, y)
+                                fillPath.moveTo(x, h)
+                                fillPath.lineTo(x, y)
+                            } else {
+                                linePath.lineTo(x, y)
+                                fillPath.lineTo(x, y)
+                            }
+                        }
+                        fillPath.lineTo(w, h)
+                        fillPath.close()
+                        drawPath(
+                            fillPath,
+                            brush = Brush.verticalGradient(listOf(CyanTrace.copy(alpha = 0.22f), Color.Transparent))
+                        )
+                        drawPath(linePath, CyanTrace, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
+                    }
+                }
+                if (maxV != null && minV != null) {
+                    Text(
+                        String.format(Locale.US, "%.2f", maxV),
+                        color = InkMuted,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.align(Alignment.TopStart)
+                    )
+                    Text(
+                        String.format(Locale.US, "%.2f", minV),
+                        color = InkMuted,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.align(Alignment.BottomStart)
+                    )
                 }
             }
         }
@@ -422,30 +683,64 @@ private fun LiveMeterTab(
 }
 
 @Composable
-private fun BadgePill(text: String, color: Color) {
+private fun Annunciator(text: String, active: Boolean, activeColor: Color) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(color.copy(alpha = 0.2f))
-            .border(1.dp, color, RoundedCornerShape(6.dp))
-            .padding(horizontal = 7.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(if (active) activeColor.copy(alpha = 0.2f) else Color.Transparent)
+            .border(1.dp, if (active) activeColor else InkDim, RoundedCornerShape(3.dp))
+            .padding(horizontal = 5.dp, vertical = 1.dp)
     ) {
-        Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(
+            text,
+            color = if (active) activeColor else InkDim,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace
+        )
     }
 }
 
 @Composable
-private fun StatCard(label: String, value: String, modifier: Modifier) {
+private fun StatCell(label: String, value: String, modifier: Modifier) {
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(CardDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
-            .padding(10.dp),
+        modifier = modifier.padding(vertical = 8.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(label, color = TextDim, fontSize = 11.sp)
-        Text(value, color = TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+        Text(label, color = InkMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(value, color = InkMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+    }
+}
+
+@Composable
+private fun TechButton(
+    text: String,
+    accent: Color = CyanTrace,
+    filled: Boolean = false,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val borderCol = if (enabled) accent else InkDim
+    val bgCol = if (filled && enabled) accent.copy(alpha = 0.2f) else PanelBg
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(bgCol)
+            .border(1.dp, borderCol, RoundedCornerShape(5.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            color = if (enabled) (if (filled) accent else InkMain) else InkDim,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 0.8.sp
+        )
     }
 }
 
@@ -453,33 +748,29 @@ private fun StatCard(label: String, value: String, modifier: Modifier) {
 private fun ScreenshotTab(
     bitmap: Bitmap?,
     busy: Boolean,
-    msg: String,
+    info: String,
     onCapture: () -> Unit,
     onShare: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(onClick = onCapture, enabled = !busy, modifier = Modifier.weight(1f)) {
-                Text(if (busy) "Çekiliyor..." else "Ekran Görüntüsü Al")
-            }
-            OutlinedButton(onClick = onShare, enabled = bitmap != null) {
-                Text("Paylaş")
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            TechButton(if (busy) "YAKALANIYOR..." else "EKRAN YAKALA", CyanTrace, filled = true, enabled = !busy, modifier = Modifier.weight(1f), onClick = onCapture)
+            TechButton("PNG PAYLAŞ", InkMain, enabled = bitmap != null, onClick = onShare)
         }
-        if (msg.isNotEmpty()) Text(msg, color = TextDim, fontSize = 13.sp)
+        Text(info, color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(320f / 240f)
-                .clip(RoundedCornerShape(14.dp))
-                .background(CardDark)
-                .border(1.dp, BorderDark, RoundedCornerShape(14.dp)),
+                .clip(RoundedCornerShape(6.dp))
+                .background(DisplayBg)
+                .border(1.dp, HairlineHi, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center
         ) {
             if (bitmap != null) {
-                Image(bitmap = bitmap.asImageBitmap(), contentDescription = "DMT-99 Ekran", modifier = Modifier.fillMaxSize())
+                Image(bitmap = bitmap.asImageBitmap(), contentDescription = "DMT-99", modifier = Modifier.fillMaxSize())
             } else {
-                Text("DMT-99 ekranını kablosuz çekmek için butona basın", color = TextDim, fontSize = 13.sp)
+                Text("NO FRAME CAPTURED", color = InkDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.5.sp)
             }
         }
     }
@@ -496,32 +787,43 @@ private fun DataloggerTab(
     val fmt = remember { SimpleDateFormat("HH:mm:ss.S", Locale.US) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = onToggle,
-                colors = ButtonDefaults.buttonColors(containerColor = if (recording) WarnRed else OkGreen),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(if (recording) "Durdur (${logs.size})" else "Kayıt Başlat")
-            }
-            OutlinedButton(onClick = onExportCsv, enabled = logs.isNotEmpty()) { Text("CSV") }
-            OutlinedButton(onClick = onClear, enabled = logs.isNotEmpty()) { Text("Sil") }
+            TechButton(
+                text = if (recording) "DURDUR (${logs.size})" else "KAYIT BAŞLAT",
+                accent = if (recording) FaultRed else SignalGreen,
+                filled = true,
+                modifier = Modifier.weight(1f),
+                onClick = onToggle
+            )
+            TechButton("CSV", CyanTrace, enabled = logs.isNotEmpty(), onClick = onExportCsv)
+            TechButton("SİL", InkMuted, enabled = logs.isNotEmpty(), onClick = onClear)
         }
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(12.dp))
-                .background(CardDark)
-                .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
-                .padding(8.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(DisplayBg)
+                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
         ) {
-            items(logs.take(200)) { e ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(fmt.format(Date(e.timestampMs)), color = TextDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-                    Text(e.mode, color = AccentBlue, fontSize = 12.sp)
-                    Text("${e.formatted} ${e.unit}", color = TextMain, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+            Row(
+                modifier = Modifier.fillMaxWidth().background(PanelBg).padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("ZAMAN", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Text("MOD", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Text("DEĞER", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
+                items(logs.take(300)) { e ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(fmt.format(Date(e.timestampMs)), color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                        Text(e.mode, color = CyanTrace, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                        Text("${e.formatted} ${e.unit}", color = InkMain, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    }
+                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(Hairline))
                 }
             }
         }
@@ -529,51 +831,87 @@ private fun DataloggerTab(
 }
 
 @Composable
-private fun SettingsOtaTab(
-    useBle: Boolean,
+private fun DeviceOtaTab(
     wifiIp: String,
-    statusJson: String,
+    devVer: String,
+    devSlot: String,
+    devUptime: String,
+    devRx: String,
     otaBusy: Boolean,
     otaMsg: String,
     onIpChange: (String) -> Unit,
-    onConnectBle: () -> Unit,
-    onConnectWifi: () -> Unit,
     onRefreshStatus: () -> Unit,
     onPickOta: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
-        Text("Bağlantı Modu", color = AccentBlue, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(onClick = onConnectBle, modifier = Modifier.weight(1f)) {
-                Text(if (useBle) "BLE Aktif" else "BLE Tara (Open-DMT99)")
+        // Ağ Ayarı
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(PanelBg)
+                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("LAN ADRESİ", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(DisplayBg)
+                        .border(1.dp, HairlineHi, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                ) {
+                    BasicTextField(
+                        value = wifiIp,
+                        onValueChange = onIpChange,
+                        singleLine = true,
+                        textStyle = TextStyle(color = InkMain, fontSize = 14.sp, fontFamily = FontFamily.Monospace),
+                        cursorBrush = SolidColor(CyanTrace),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                TechButton("SORGULA", CyanTrace, onClick = onRefreshStatus)
             }
-            OutlinedButton(onClick = onConnectWifi, modifier = Modifier.weight(1f)) {
-                Text(if (!useBle) "Wi-Fi Aktif" else "Wi-Fi'ye Geç")
+            KeyValRow("ESP32 FW", devVer)
+            KeyValRow("OTA SLOT", devSlot)
+            KeyValRow("UPTIME", devUptime)
+            KeyValRow("DMT-99 RX", devRx)
+            KeyValRow("BLE GATT", "d9900001-...")
+        }
+
+        // Kablosuz Firmware Güncelleme
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(PanelBg)
+                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("KABLOSUZ FIRMWARE (OTA)", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                TechButton("DMT-99 .BIN", CyanTrace, filled = true, enabled = !otaBusy, modifier = Modifier.weight(1f)) {
+                    onPickOta("/rvswd/flash")
+                }
+                TechButton("ESP32 .BIN", AmberHold, enabled = !otaBusy, modifier = Modifier.weight(1f)) {
+                    onPickOta("/ota/esp32")
+                }
+            }
+            if (otaMsg.isNotEmpty()) {
+                Text(otaMsg, color = SignalGreen, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             }
         }
-        OutlinedTextField(
-            value = wifiIp,
-            onValueChange = onIpChange,
-            label = { Text("ESP32 Wi-Fi IP") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedButton(onClick = onRefreshStatus, modifier = Modifier.fillMaxWidth()) {
-            Text("Cihaz Durumunu Sorgula (/status)")
-        }
-        if (statusJson.isNotEmpty()) {
-            Text(statusJson, color = TextDim, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-        }
-        HorizontalDivider(color = BorderDark)
-        Text("Kablosuz OTA Güncelleme Merkezi", color = AccentBlue, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(onClick = { onPickOta("/rvswd/flash") }, enabled = !otaBusy, modifier = Modifier.weight(1f)) {
-                Text("DMT-99 .BIN")
-            }
-            OutlinedButton(onClick = { onPickOta("/ota/esp32") }, enabled = !otaBusy, modifier = Modifier.weight(1f)) {
-                Text("ESP32 .BIN")
-            }
-        }
-        if (otaMsg.isNotEmpty()) Text(otaMsg, color = OkGreen, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun KeyValRow(k: String, v: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(k, color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Text(v, color = InkMain, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
     }
 }
