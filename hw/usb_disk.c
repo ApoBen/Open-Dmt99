@@ -439,6 +439,10 @@ void usb_disk_poll(void) {
         U_UEP3_RX_CTRL = (U_UEP3_RX_CTRL & ~0x03u) | 0x00u;
         return;
     }
+    if (tok == 0x20u && ep == 2u) {
+        // EP2 IN için INT_BUSY koruması: önce NAK yap, sonra INT_FG temizle ki DMA eski ep2_buf[0..7]'yi okumasın!
+        U_UEP2_TX_CTRL = (U_UEP2_TX_CTRL & ~0x03u) | 0x02u;
+    }
     U_INT_FG = 0x02u;
 
     if (tok == 0x30u) { // SETUP (always EP0; CH32V303 INT_ST low nibble can be 0xE)

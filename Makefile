@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 CC ?= gcc
-FW_VER ?= 0.7.6
+FW_VER ?= 0.7.7
 FW_GIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 VERFLAGS = -DFW_VER=\"$(FW_VER)\" -DFW_GIT=\"$(FW_GIT)\"
 CFLAGS = -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all $(VERFLAGS)
