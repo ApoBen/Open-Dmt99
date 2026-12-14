@@ -203,15 +203,25 @@ bool link_poll(const ui_t *u, uint32_t now_ms, uint16_t *band_px, link_cmd_t *ou
     f[4] = u->r.unit;
     f[5] = u->r.decimals;
     f[6] = (uint8_t)((u->r.hold ? 1 : 0) | (u->rel_on ? 2 : 0) |
-                     (ui_hv(u, now_ms) ? 4 : 0) | (ui_short(u, now_ms) ? 8 : 0));
+                     (ui_hv(u, now_ms) ? 4 : 0) | (ui_short(u, now_ms) ? 8 : 0) |
+                     (u->ahold_st ? 16 : 0) | ((u->set.splash & 3u) << 5) |
+                     (u->set.start_last ? 128 : 0));
     f[7] = u->battery;
     int32_t v = u->r.value;
     f[8]  = (uint8_t)(v & 0xFF);
     f[9]  = (uint8_t)((v >> 8) & 0xFF);
     f[10] = (uint8_t)((v >> 16) & 0xFF);
     f[11] = (uint8_t)((v >> 24) & 0xFF);
-    f[12] = (uint8_t)((u->set.wifi_en ? 1 : 0) | (u->set.ble_en ? 2 : 0));
-    f[13] = 0;
+    uint8_t off_idx = u->set.off_min >= 30 ? 3 : u->set.off_min >= 15 ? 2 : u->set.off_min >= 5 ? 1 : 0;
+    uint8_t br_step = (uint8_t)(u->set.brightness / 10u);
+    if (br_step < 1) br_step = 1;
+    if (br_step > 10) br_step = 10;
+    f[12] = (uint8_t)((u->set.wifi_en ? 1 : 0) | (u->set.ble_en ? 2 : 0) |
+                      (u->set.buzzer ? 4 : 0) | ((u->set.theme & 3u) << 3) |
+                      ((u->set.lang & 1u) << 5) | ((u->set.font & 1u) << 6) |
+                      ((u->set.view & 1u) << 7));
+    f[13] = (uint8_t)((br_step & 0x0Fu) | ((off_idx & 3u) << 4) |
+                      (((u->set.view >> 1) & 1u) << 6) | 0x80u);
     uint16_t crc = 0xFFFFu;
     for (int i = 0; i < 14; i++) crc = crc16_update(crc, f[i]);
     f[14] = (uint8_t)(crc & 0xFFu);
@@ -219,9 +229,9 @@ bool link_poll(const ui_t *u, uint32_t now_ms, uint16_t *band_px, link_cmd_t *ou
 
     for (int i = 0; i < 16; i++) tx_byte_inline(f[i]);
 
-    // 3 ms boyunca ESP32'den komut bekle: [0xD9, CMD, arg(4B LE), crc16(2B LE)]
+    // 12 ms boyunca ESP32'den komut bekle (Wi-Fi/BLE yoğunluğunda kaçmasın): [0xD9, CMD, arg(4B LE), crc16(2B LE)]
     uint8_t cmd[8];
-    if (!rx_byte_inline(&cmd[0], 54000u) || cmd[0] != 0xD9u) return false; // 3 ms
+    if (!rx_byte_inline(&cmd[0], 216000u) || cmd[0] != 0xD9u) return false; // 12 ms
     for (int i = 1; i < 8; i++) {
         if (!rx_byte_inline(&cmd[i], 36000u)) return false; // 2 ms/bayt
     }

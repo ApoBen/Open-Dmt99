@@ -14,12 +14,28 @@ data class MeterReading(
     val flags: Int = 0,    // bit0=HOLD, bit1=REL, bit2=HV!, bit3=SHORT
     val battery: Int = 0,
     val rawValue: Int = 0,
+    val cfg1: Int = 0,
+    val cfg2: Int = 0,
     val timestampMs: Long = System.currentTimeMillis()
 ) {
     val isHold get() = (flags and 1) != 0
     val isRel get() = (flags and 2) != 0
     val isHv get() = (flags and 4) != 0
     val isShort get() = (flags and 8) != 0
+    val isAutoHold get() = (flags and 16) != 0
+    val splashIdx get() = (flags ushr 5) and 3
+    val startLast get() = (flags and 128) != 0
+
+    val hasCfg get() = (cfg2 and 0x80) != 0
+    val wifiEn get() = !hasCfg || (cfg1 and 1) != 0
+    val bleEn get() = !hasCfg || (cfg1 and 2) != 0
+    val buzzerOn get() = !hasCfg || (cfg1 and 4) != 0
+    val themeIdx get() = (cfg1 ushr 3) and 3
+    val langIdx get() = (cfg1 ushr 5) and 1
+    val fontIdx get() = (cfg1 ushr 6) and 1
+    val viewIdx get() = ((cfg1 ushr 7) and 1) or (((cfg2 ushr 6) and 1) shl 1)
+    val brightnessPct get() = if (hasCfg) ((cfg2 and 0x0F).coerceIn(1, 10) * 10) else 70
+    val offMinIdx get() = (cfg2 ushr 4) and 3
 
     val modeName: String get() = MODES.getOrElse(mode) { "Otomatik" }
     val unitStr: String get() = UNITS.getOrElse(unit) { "" }
@@ -71,7 +87,9 @@ data class MeterReading(
             val battery = data[5].toInt() and 0xFF
             val value = bb.getInt(6)
             val rxCount = bb.getInt(10).toLong() and 0xFFFFFFFFL
-            return MeterReading(rxCount, st, mode, unit, decimals, flags, battery, value)
+            val cfg1 = if (data.size >= 16) (data[14].toInt() and 0xFF) else 0
+            val cfg2 = if (data.size >= 16) (data[15].toInt() and 0xFF) else 0
+            return MeterReading(rxCount, st, mode, unit, decimals, flags, battery, value, cfg1, cfg2)
         }
     }
 }

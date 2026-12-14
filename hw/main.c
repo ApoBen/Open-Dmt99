@@ -325,8 +325,23 @@ int main(void) {
             } else if (lc.key == 5) {
                 u.set.wifi_en = lc.val ? 1 : 0; store_save(&u.set);
             } else if (lc.key == 6) {
-                if (lc.val == 1 && have_last) hold = !hold;
+                if (lc.val == 1) { if (have_last) { hold = !hold; if (hold) ui_ahold_set(&u, false); } }
                 else if (lc.val == 2) ui_rel_toggle(&u, t);
+                else if (lc.val == 3) { hold = false; ui_ahold_set(&u, u.ahold_st == 0); }
+            } else if (lc.key == 7 && lc.val < 2) {
+                u.set.lang = lc.val; store_save(&u.set); force_redraw = true;
+            } else if (lc.key == 8 && lc.val < 2) {
+                u.set.font = lc.val; store_save(&u.set); force_redraw = true;
+            } else if (lc.key == 9 && (lc.val == 0 || lc.val == 5 || lc.val == 15 || lc.val == 30)) {
+                u.set.off_min = lc.val; store_save(&u.set);
+            } else if (lc.key == 10) {
+                u.set.start_last = lc.val ? 1 : 0; store_save(&u.set);
+            } else if (lc.key == 11 && lc.val < 3) {
+                u.set.splash = lc.val; store_save(&u.set);
+            } else if (lc.key == 12 && lc.val < 3) {
+                u.set.view = lc.val; store_save(&u.set); force_redraw = true;
+            } else if (lc.key == 13) {
+                u.set.ble_en = lc.val ? 1 : 0; store_save(&u.set);
             }
             need_draw = true;
         }

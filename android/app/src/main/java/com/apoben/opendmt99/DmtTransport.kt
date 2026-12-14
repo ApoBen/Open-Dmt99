@@ -37,7 +37,9 @@ class WifiClient {
                 decimals = j.optInt("decimals"),
                 flags = j.optInt("flags"),
                 battery = j.optInt("battery"),
-                rawValue = j.optInt("value")
+                rawValue = j.optInt("value"),
+                cfg1 = j.optInt("cfg1"),
+                cfg2 = j.optInt("cfg2")
             )
         }
     }

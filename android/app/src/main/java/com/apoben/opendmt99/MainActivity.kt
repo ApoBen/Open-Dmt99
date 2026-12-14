@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -363,6 +364,7 @@ fun OpenDmt99App() {
                     }
                 )
                 3 -> DeviceOtaTab(
+                    reading = reading,
                     useBle = useBle,
                     wifiIp = wifiIp,
                     devVer = devVer,
@@ -777,16 +779,19 @@ private fun TechButton(
             .background(bgCol)
             .border(1.dp, borderCol, RoundedCornerShape(5.dp))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text,
             color = if (enabled) (if (filled) accent else InkMain) else InkDim,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
-            letterSpacing = 0.8.sp
+            letterSpacing = 0.4.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -1004,6 +1009,7 @@ private fun DataloggerTab(
 
 @Composable
 private fun DeviceOtaTab(
+    reading: MeterReading,
     useBle: Boolean,
     wifiIp: String,
     devVer: String,
@@ -1021,11 +1027,19 @@ private fun DeviceOtaTab(
     var provSsid by remember { mutableStateOf("") }
     var provPass by remember { mutableStateOf("") }
 
+    val langNames = arrayOf("Türkçe", "English")
+    val themeNames = arrayOf("Lacivert", "Kağıt", "Turuncu", "Yeşil")
+    val fontNames = arrayOf("walcf", "daecer")
+    val offVals = intArrayOf(0, 5, 15, 30)
+    val offNames = arrayOf("Kapalı", "5 dk", "15 dk", "30 dk")
+    val splashNames = arrayOf("Göktürk", "Dalga", "Özel")
+    val viewNames = arrayOf("Sade", "Mod listeli", "Grafik")
+
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
     ) {
-        // 1. Uzaktan Kontrol (Mod / Tema / Parlaklık / Buzzer / HOLD / REL)
+        // 1. Ölçüm Modu (3 geniş sütun, sıfır taşma, aktif mod vurgulu)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1035,42 +1049,157 @@ private fun DeviceOtaTab(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                "DMT-99 UZAKTAN KONTROL (${if (useBle) "BLE" else "LAN"})",
-                color = CyanTrace,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 1.sp
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "ÖLÇÜM MODU (${if (useBle) "BLE" else "LAN"})",
+                    color = CyanTrace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    reading.modeName.uppercase(Locale.US),
+                    color = SignalGreen,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            val modeRows = listOf(
+                listOf(Triple("OTOMATİK", 0x14, 0), Triple("DC VOLT", 0x0C, 1), Triple("AC VOLT", 0x0D, 2)),
+                listOf(Triple("DİRENÇ", 0x0B, 5), Triple("SÜREKLİLİK", 0x8E, 6), Triple("DİYOT", 0x0E, 7)),
+                listOf(Triple("KAPASİTE", 0x0A, 8), Triple("FREKANS", 0x0F, 9), Triple("SICAKLIK", 0x12, 11)),
+                listOf(Triple("mA DC", 0x11, 3), Triple("A DC", 0x10, 3), Triple("NCV", 0x09, 12))
             )
-            val row1 = listOf("AUTO" to 0x14, "V DC" to 0x0C, "V AC" to 0x0D, "OHM" to 0x0B, "SÜR" to 0x8E)
-            val row2 = listOf("DİYOT" to 0x0E, "KAP" to 0x0A, "HZ" to 0x0F, "mA=" to 0x11, "NCV" to 0x09)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                row1.forEach { (lbl, id) ->
-                    TechButton(lbl, CyanTrace, modifier = Modifier.weight(1f)) { onSendCtrl(1, id) }
+            modeRows.forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { (lbl, wireId, mdIdx) ->
+                        val active = (wireId == 0x14 && reading.mode == 0) || (wireId != 0x14 && reading.mode == mdIdx)
+                        TechButton(
+                            text = lbl,
+                            accent = if (active) CyanTrace else InkMuted,
+                            filled = active,
+                            modifier = Modifier.weight(1f)
+                        ) { onSendCtrl(1, wireId) }
+                    }
                 }
             }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                row2.forEach { (lbl, id) ->
-                    TechButton(lbl, CyanTrace, modifier = Modifier.weight(1f)) { onSendCtrl(1, id) }
+                TechButton(
+                    text = if (reading.isHold) "HOLD: AÇIK" else "HOLD",
+                    accent = if (reading.isHold) AmberHold else InkMuted,
+                    filled = reading.isHold,
+                    modifier = Modifier.weight(1f)
+                ) { onSendCtrl(6, 1) }
+                TechButton(
+                    text = if (reading.isAutoHold) "OTO-TUT: AÇIK" else "OTO-TUT",
+                    accent = if (reading.isAutoHold) CyanTrace else InkMuted,
+                    filled = reading.isAutoHold,
+                    modifier = Modifier.weight(1f)
+                ) { onSendCtrl(6, 3) }
+                TechButton(
+                    text = if (reading.isRel) "REL: AÇIK" else "REL",
+                    accent = if (reading.isRel) SignalGreen else InkMuted,
+                    filled = reading.isRel,
+                    modifier = Modifier.weight(1f)
+                ) { onSendCtrl(6, 2) }
+            }
+        }
+
+        // 2. Multimetre Ayarları (DMT-99 iç menüsüyle birebir tutarlı, canlı senkronize liste)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(PanelBg)
+                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "MULTİMETRE AYARLARI",
+                    color = CyanTrace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    if (reading.hasCfg) "SENKRONİZE" else "BEKLENİYOR",
+                    color = if (reading.hasCfg) SignalGreen else InkDim,
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            SettingValueRow("Dil", langNames[reading.langIdx.coerceIn(0, 1)]) {
+                onSendCtrl(7, (reading.langIdx + 1) % 2)
+            }
+            SettingValueRow("Tema", themeNames[reading.themeIdx.coerceIn(0, 3)]) {
+                onSendCtrl(2, (reading.themeIdx + 1) % 4)
+            }
+            SettingValueRow("Yazı tipi", fontNames[reading.fontIdx.coerceIn(0, 1)]) {
+                onSendCtrl(8, (reading.fontIdx + 1) % 2)
+            }
+            // Parlaklık satırı (- / %XX / +)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Parlaklık", color = InkMain, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StepPill("-") {
+                        val next = (reading.brightnessPct - 10).coerceAtLeast(10)
+                        onSendCtrl(3, next)
+                    }
+                    Text(
+                        "%${reading.brightnessPct}",
+                        color = CyanTrace,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.width(42.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    StepPill("+") {
+                        val next = (reading.brightnessPct + 10).coerceAtMost(100)
+                        onSendCtrl(3, next)
+                    }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                TechButton("HOLD", AmberHold, modifier = Modifier.weight(1f)) { onSendCtrl(6, 1) }
-                TechButton("REL", SignalGreen, modifier = Modifier.weight(1f)) { onSendCtrl(6, 2) }
-                TechButton("SES AÇ", InkMain, modifier = Modifier.weight(1f)) { onSendCtrl(4, 1) }
-                TechButton("SES KAP", InkMuted, modifier = Modifier.weight(1f)) { onSendCtrl(4, 0) }
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Hairline))
+            SettingValueRow("Otomatik kapanma", offNames[reading.offMinIdx.coerceIn(0, 3)]) {
+                val nextIdx = (reading.offMinIdx + 1) % 4
+                onSendCtrl(9, offVals[nextIdx])
             }
-            Text("TEMA & PARLAKLIK", color = InkMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf("LACİ" to 0, "KAĞIT" to 1, "TUR" to 2, "YEŞİL" to 3).forEach { (lbl, id) ->
-                    TechButton(lbl, InkMain, modifier = Modifier.weight(1f)) { onSendCtrl(2, id) }
-                }
+            SettingValueRow("Açılış modu", if (reading.startLast) "Son kullanılan" else "Otomatik") {
+                onSendCtrl(10, if (reading.startLast) 0 else 1)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf(20, 50, 80, 100).forEach { p ->
-                    TechButton("$p%", InkMuted, modifier = Modifier.weight(1f)) { onSendCtrl(3, p) }
-                }
+            SettingValueRow("Açılış ekranı", splashNames[reading.splashIdx.coerceIn(0, 2)]) {
+                onSendCtrl(11, (reading.splashIdx + 1) % 3)
+            }
+            SettingToggleRow("Bip sesi", reading.buzzerOn) {
+                onSendCtrl(4, if (reading.buzzerOn) 0 else 1)
+            }
+            SettingValueRow("Görünüm", viewNames[reading.viewIdx.coerceIn(0, 2)]) {
+                onSendCtrl(12, (reading.viewIdx + 1) % 3)
+            }
+            SettingToggleRow("Wi-Fi", reading.wifiEn) {
+                onSendCtrl(5, if (reading.wifiEn) 0 else 1)
+            }
+            SettingToggleRow("Bluetooth (BLE)", reading.bleEn, showDivider = false) {
+                onSendCtrl(13, if (reading.bleEn) 0 else 1)
             }
         }
 
@@ -1169,5 +1298,85 @@ private fun KeyValRow(k: String, v: String) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(k, color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
         Text(v, color = InkMain, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
+    }
+}
+
+@Composable
+private fun SettingValueRow(label: String, value: String, showDivider: Boolean = true, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = InkMain, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                value,
+                color = CyanTrace,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false
+            )
+            Text(">", color = InkDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+        }
+    }
+    if (showDivider) Box(Modifier.fillMaxWidth().height(0.5.dp).background(Hairline))
+}
+
+@Composable
+private fun SettingToggleRow(label: String, isOn: Boolean, showDivider: Boolean = true, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = InkMain, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (isOn) SignalGreen.copy(alpha = 0.16f) else DisplayBg)
+                .border(1.dp, if (isOn) SignalGreen else HairlineHi, RoundedCornerShape(4.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(if (isOn) SignalGreen else InkDim)
+            )
+            Text(
+                if (isOn) "AÇIK" else "KAPALI",
+                color = if (isOn) SignalGreen else InkMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+    }
+    if (showDivider) Box(Modifier.fillMaxWidth().height(0.5.dp).background(Hairline))
+}
+
+@Composable
+private fun StepPill(symbol: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(width = 34.dp, height = 28.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(DisplayBg)
+            .border(1.dp, HairlineHi, RoundedCornerShape(4.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(symbol, color = InkMain, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
     }
 }

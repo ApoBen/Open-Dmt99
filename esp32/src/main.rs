@@ -49,7 +49,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.7.0";
+const FW_VER: &str = "0.7.1";
 const WIFI_CFG_OFF: u32 = 0x009000; // NVS partition sector for BLE-provisioned Wi-Fi credentials
 
 fn load_wifi_cfg(flash: &mut FlashStorage<'_>) -> (String, String) {
@@ -223,6 +223,8 @@ struct MeterState {
     battery: u8,
     value: i32,
     radio_cfg: u8, // bit0: wifi_en, bit1: ble_en (0 = legacy default -> both on)
+    cfg1: u8,
+    cfg2: u8,
 }
 
 enum ReqKind {
@@ -657,7 +659,7 @@ async fn main(spawner: Spawner) {
     let mut raw_ring = [0u8; 12];
     let mut raw_pos: usize = 0;
     let mut seen_radio_cfg = false;
-    let mut pending_ctrl: Option<(u8, u8)> = None;
+    let mut pending_ctrl: Option<(u8, u8, u8)> = None;
 
     loop {
         if let Some(t) = reboot_at {
@@ -670,7 +672,7 @@ async fn main(spawner: Spawner) {
         // BLE Write karakteristiğinden gelen komutları (0x01: Uzaktan kontrol, 0x02: Wi-Fi kurulumu) işle
         if let Some((cbuf, clen)) = ble::take_ble_command() {
             if clen >= 3 && cbuf[0] == 0x01 {
-                pending_ctrl = Some((cbuf[1], cbuf[2]));
+                pending_ctrl = Some((cbuf[1], cbuf[2], 6));
             } else if clen >= 3 && cbuf[0] == 0x02 {
                 let sl = (cbuf[1] as usize).min(32);
                 if clen >= 3 + sl {
@@ -731,6 +733,8 @@ async fn main(spawner: Spawner) {
                         meter.flags = u_rx[6];
                         meter.battery = u_rx[7];
                         meter.value = i32::from_le_bytes([u_rx[8], u_rx[9], u_rx[10], u_rx[11]]);
+                        meter.cfg1 = u_rx[12];
+                        meter.cfg2 = u_rx[13];
                         let mut bp = [0u8; 16];
                         bp[0] = meter.st;
                         bp[1] = meter.mode;
@@ -740,9 +744,11 @@ async fn main(spawner: Spawner) {
                         bp[5] = meter.battery;
                         bp[6..10].copy_from_slice(&meter.value.to_le_bytes());
                         bp[10..14].copy_from_slice(&meter.rx_count.to_le_bytes());
+                        bp[14] = meter.cfg1;
+                        bp[15] = meter.cfg2;
                         ble::update_shared_meter(bp);
-                        // Bekleyen uzaktan kontrol komutu varsa telemetri sonrasındaki 3 ms pencerede hemen yolla
-                        if let Some((ck, cv)) = pending_ctrl.take() {
+                        // Bekleyen uzaktan kontrol komutu varsa telemetri sonrasındaki pencerede yolla ve ACK (0xAA 0x43) doğrula
+                        if let Some((ck, cv, left)) = pending_ctrl {
                             let mut c = [0u8; 8];
                             c[0] = 0xD9;
                             c[1] = 0x43; // CMD_CTRL
@@ -752,8 +758,29 @@ async fn main(spawner: Spawner) {
                             c[6..8].copy_from_slice(&hc.to_le_bytes());
                             let _ = uart.write(&c);
                             let _ = uart.flush();
+                            let t_ack = Instant::now();
+                            let mut prev = 0u8;
+                            let mut acked = false;
+                            while t_ack.elapsed() < Duration::from_millis(20) {
+                                let mut ab = [0u8; 8];
+                                if let Ok(an) = uart.read_buffered(&mut ab) {
+                                    for &ch in &ab[..an] {
+                                        if prev == 0xAA && ch == 0x43 {
+                                            acked = true;
+                                            break;
+                                        }
+                                        prev = ch;
+                                    }
+                                }
+                                if acked { break; }
+                            }
+                            if acked || left <= 1 {
+                                pending_ctrl = None;
+                            } else {
+                                pending_ctrl = Some((ck, cv, left - 1));
+                            }
                         }
-                        let rc = u_rx[12];
+                        let rc = u_rx[12] & 3;
                         if rc != 0 || seen_radio_cfg {
                             seen_radio_cfg = true;
                             meter.radio_cfg = rc;
@@ -894,7 +921,7 @@ async fn main(spawner: Spawner) {
                             }
                         } else if hdr.starts_with(b"GET /ctrl?") {
                             if let (Some(k), Some(v)) = (parse_u8_param(hdr, b"k="), parse_u8_param(hdr, b"v=")) {
-                                pending_ctrl = Some((k, v));
+                                pending_ctrl = Some((k, v, 6));
                                 req = ReqKind::CtrlOk;
                             } else {
                                 req = ReqKind::NotFound;
@@ -1114,7 +1141,7 @@ async fn main(spawner: Spawner) {
                     let mut resp = String::new();
                     let _ = write!(
                         resp,
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{{\"rx_count\":{},\"st\":{},\"mode\":{},\"unit\":{},\"decimals\":{},\"value\":{},\"flags\":{},\"battery\":{}}}\n",
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{{\"rx_count\":{},\"st\":{},\"mode\":{},\"unit\":{},\"decimals\":{},\"value\":{},\"flags\":{},\"battery\":{},\"cfg1\":{},\"cfg2\":{}}}\n",
                         meter.rx_count,
                         meter.st,
                         meter.mode,
@@ -1123,6 +1150,8 @@ async fn main(spawner: Spawner) {
                         meter.value,
                         meter.flags,
                         meter.battery,
+                        meter.cfg1,
+                        meter.cfg2,
                     );
                     let _ = sock.send_slice(resp.as_bytes());
                     sock.close();
