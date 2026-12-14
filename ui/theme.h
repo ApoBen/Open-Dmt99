@@ -3,6 +3,6 @@
 #define THEME_H
 #include <stdint.h>
 typedef struct { uint16_t bg, pan, fg, dim, acc, line, warn; } theme_t;
-enum { THEME_NAVY, THEME_PAPER, THEME_ORANGE, THEME_GREEN, THEME_N };
+enum { THEME_NAVY, THEME_PAPER, THEME_ORANGE, THEME_GREEN, THEME_OLED, THEME_CRIMSON, THEME_VIOLET, THEME_AMBER, THEME_N };
 extern const theme_t themes[THEME_N];
 #endif

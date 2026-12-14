@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../ui/ui.h"
+#include "../ui/theme.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -62,7 +63,7 @@ int main(void) {
     assert(!ui_key(&u, KEY_UP) && u.screen == SCR_MAIN);
     assert(!ui_key(&u, KEY_OK) && u.screen == SCR_MENU && u.sel == 0);
     assert(ui_key(&u, KEY_RIGHT) && u.set.lang == 1); assert(ui_key(&u, KEY_RIGHT) && u.set.lang == 0);
-    assert(!ui_key(&u, KEY_DOWN) && u.sel == MI_THEME); assert(ui_key(&u, KEY_LEFT) && u.set.theme == 3); ui_key(&u, KEY_RIGHT); assert(u.set.theme == 0);
+    assert(!ui_key(&u, KEY_DOWN) && u.sel == MI_THEME); assert(ui_key(&u, KEY_LEFT) && u.set.theme == THEME_N - 1); ui_key(&u, KEY_RIGHT); assert(u.set.theme == 0);
     ui_key(&u, KEY_DOWN); assert(ui_key(&u, KEY_RIGHT) && u.set.font == 1);
     ui_key(&u, KEY_DOWN); for (int i = 0; i < 3; i++) assert(ui_key(&u, KEY_RIGHT));
     assert(u.set.brightness == 100 && !ui_key(&u, KEY_RIGHT) && u.set.brightness == 100); // sonda durur

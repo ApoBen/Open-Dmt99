@@ -4,6 +4,7 @@
 #include "../meter/smart.h"
 #include "../power/power.h"
 #include "../ui/beep.h"
+#include "../ui/theme.h"
 #include "adc.h"
 #include "gallery.h"
 #include "hw.h"
@@ -364,7 +365,7 @@ int main(void) {
         if (u.screen != SCR_CHARGE && link_poll(&u, t, band_px, &lc)) {
             if (lc.key == 1 && (lc.val == ID_AUTO || lc.val == ID_CONT || (lc.val >= 0x09 && lc.val <= 0x16))) {
                 request(lc.val);
-            } else if (lc.key == 2 && lc.val < 4) {
+            } else if (lc.key == 2 && lc.val < THEME_N) {
                 u.set.theme = lc.val; store_save(&u.set); force_redraw = true;
             } else if (lc.key == 3) {
                 uint8_t b = (uint8_t)((lc.val / 10u) * 10u);
