@@ -296,6 +296,26 @@ int main(void) {
             if (bat != u.battery) { u.battery = bat; need_draw = true; }
         }
         if (need_draw) { need_draw = false; t_last_draw = t; draw(0, false); }
-        link_poll(&u, t, band_px);
+        link_cmd_t lc;
+        if (link_poll(&u, t, band_px, &lc) && u.screen != SCR_CHARGE) {
+            if (lc.key == 1 && (lc.val == ID_AUTO || lc.val == ID_CONT || (lc.val >= 0x09 && lc.val <= 0x16))) {
+                request(lc.val);
+            } else if (lc.key == 2 && lc.val < 4) {
+                u.set.theme = lc.val; store_save(&u.set); force_redraw = true;
+            } else if (lc.key == 3) {
+                uint8_t b = (uint8_t)((lc.val / 10u) * 10u);
+                if (b < 10) b = 10;
+                if (b > 100) b = 100;
+                u.set.brightness = b; bl_set(b); store_save(&u.set);
+            } else if (lc.key == 4) {
+                u.set.buzzer = lc.val ? 1 : 0; store_save(&u.set);
+            } else if (lc.key == 5) {
+                u.set.wifi_en = lc.val ? 1 : 0; store_save(&u.set);
+            } else if (lc.key == 6) {
+                if (lc.val == 1 && have_last) hold = !hold;
+                else if (lc.val == 2) ui_rel_toggle(&u, t);
+            }
+            need_draw = true;
+        }
     }
 }

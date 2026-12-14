@@ -186,8 +186,8 @@ static void send_screenshot(const ui_t *u, uint32_t now_ms, uint16_t *band_px) {
     tx_byte_inline(0x00u); // Bitiş işareti
 }
 
-void link_poll(const ui_t *u, uint32_t now_ms, uint16_t *band_px) {
-    if (!link_ready || now_ms - t_last_tx < 200u) return;
+bool link_poll(const ui_t *u, uint32_t now_ms, uint16_t *band_px, link_cmd_t *out) {
+    if (!link_ready || now_ms - t_last_tx < 200u) return false;
     t_last_tx = now_ms;
 
     // 16 bayt telemetri çerçevesi:
@@ -221,22 +221,29 @@ void link_poll(const ui_t *u, uint32_t now_ms, uint16_t *band_px) {
 
     // 3 ms boyunca ESP32'den komut bekle: [0xD9, CMD, arg(4B LE), crc16(2B LE)]
     uint8_t cmd[8];
-    if (!rx_byte_inline(&cmd[0], 54000u) || cmd[0] != 0xD9u) return; // 3 ms
+    if (!rx_byte_inline(&cmd[0], 54000u) || cmd[0] != 0xD9u) return false; // 3 ms
     for (int i = 1; i < 8; i++) {
-        if (!rx_byte_inline(&cmd[i], 36000u)) return; // 2 ms/bayt
+        if (!rx_byte_inline(&cmd[i], 36000u)) return false; // 2 ms/bayt
     }
     uint16_t hc = 0xFFFFu;
     for (int i = 0; i < 6; i++) hc = crc16_update(hc, cmd[i]);
     uint16_t got = (uint16_t)cmd[6] | ((uint16_t)cmd[7] << 8);
-    if (hc != got) return;
+    if (hc != got) return false;
     if (cmd[1] == 0x53u) { // CMD_SS: ekran görüntüsü
         send_screenshot(u, now_ms, band_px);
-        return;
+        return false;
     }
-    if (cmd[1] != 0x0Au) return;
+    if (cmd[1] == 0x43u) { // CMD_CTRL: uzaktan kontrol (mod/tema/parlaklık/buzzer/wifi/hold/rel)
+        tx_byte_inline(0xAAu);
+        tx_byte_inline(0x43u);
+        if (out) { out->key = cmd[2]; out->val = cmd[3]; }
+        return true;
+    }
+    if (cmd[1] != 0x0Au) return false;
     uint32_t sz = (uint32_t)cmd[2] | ((uint32_t)cmd[3] << 8) |
                   ((uint32_t)cmd[4] << 16) | ((uint32_t)cmd[5] << 24);
-    if (sz < 1024u || sz > APP_MAX_SZ) return;
+    if (sz < 1024u || sz > APP_MAX_SZ) return false;
 
     ota_run_ram(sz);
+    return false;
 }

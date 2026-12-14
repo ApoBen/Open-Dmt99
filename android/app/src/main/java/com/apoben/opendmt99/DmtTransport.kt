@@ -20,6 +20,7 @@ import java.util.UUID
 object OpenDmtUuids {
     val SERVICE: UUID = UUID.fromString("d9900001-0000-1000-8000-00805f9b34fb")
     val READING_CHAR: UUID = UUID.fromString("d9900002-0000-1000-8000-00805f9b34fb")
+    val CMD_CHAR: UUID = UUID.fromString("d9900003-0000-1000-8000-00805f9b34fb")
     val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 }
 
@@ -43,6 +44,10 @@ class WifiClient {
 
     suspend fun fetchStatus(ip: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching { httpGet("http://$ip/status", 3000) }
+    }
+
+    suspend fun sendCtrl(ip: String, key: Int, value: Int): Result<String> = withContext(Dispatchers.IO) {
+        runCatching { httpGet("http://$ip/ctrl?k=$key&v=$value", 2500) }
     }
 
     data class ScreenResult(val bitmap: Bitmap, val bytes: Int, val elapsedMs: Long, val format: String)
@@ -236,5 +241,29 @@ class BleClient(
         gatt?.disconnect()
         gatt?.close()
         gatt = null
+    }
+
+    @Suppress("DEPRECATION")
+    fun writeCommand(payload: ByteArray): Boolean {
+        val g = gatt ?: return false
+        val ch = g.getService(OpenDmtUuids.SERVICE)?.getCharacteristic(OpenDmtUuids.CMD_CHAR) ?: return false
+        ch.value = payload
+        ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        return g.writeCharacteristic(ch)
+    }
+
+    fun sendCtrl(key: Int, value: Int): Boolean =
+        writeCommand(byteArrayOf(0x01, key.toByte(), value.toByte()))
+
+    fun provisionWifi(ssid: String, pass: String): Boolean {
+        val sb = ssid.toByteArray(Charsets.UTF_8).take(32).toByteArray()
+        val pb = pass.toByteArray(Charsets.UTF_8).take(60 - sb.size).toByteArray()
+        val out = ByteArray(3 + sb.size + pb.size)
+        out[0] = 0x02
+        out[1] = sb.size.toByte()
+        sb.copyInto(out, 2)
+        out[2 + sb.size] = pb.size.toByte()
+        pb.copyInto(out, 3 + sb.size)
+        return writeCommand(out)
     }
 }

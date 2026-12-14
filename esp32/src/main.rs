@@ -49,7 +49,67 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.6.3";
+const FW_VER: &str = "0.7.0";
+const WIFI_CFG_OFF: u32 = 0x009000; // NVS partition sector for BLE-provisioned Wi-Fi credentials
+
+fn load_wifi_cfg(flash: &mut FlashStorage<'_>) -> (String, String) {
+    let mut b = [0u8; 104];
+    if flash.read(WIFI_CFG_OFF, &mut b).is_ok()
+        && b[0] == 0xD9
+        && b[1] == 0x90
+        && b[2] == 0x57
+        && b[3] == 0x46
+    {
+        let sl = (b[4] as usize).min(32);
+        let pl = (b[5] as usize).min(64);
+        let want = u16::from_le_bytes([b[102], b[103]]);
+        if crc16(&b[..102]) == want && sl > 0 {
+            if let (Ok(s), Ok(p)) = (
+                core::str::from_utf8(&b[6..6 + sl]),
+                core::str::from_utf8(&b[38..38 + pl]),
+            ) {
+                return (String::from(s), String::from(p));
+            }
+        }
+    }
+    (String::from(WIFI_SSID), String::from(WIFI_PASS))
+}
+
+fn save_wifi_cfg(flash: &mut FlashStorage<'_>, ssid: &str, pass: &str) {
+    let mut sec = [0xFFu8; 4096];
+    let sb = ssid.as_bytes();
+    let pb = pass.as_bytes();
+    let sl = sb.len().min(32);
+    let pl = pb.len().min(64);
+    sec[0] = 0xD9;
+    sec[1] = 0x90;
+    sec[2] = 0x57;
+    sec[3] = 0x46;
+    sec[4] = sl as u8;
+    sec[5] = pl as u8;
+    sec[6..38].fill(0);
+    sec[38..102].fill(0);
+    sec[6..6 + sl].copy_from_slice(&sb[..sl]);
+    sec[38..38 + pl].copy_from_slice(&pb[..pl]);
+    let c = crc16(&sec[..102]);
+    sec[102..104].copy_from_slice(&c.to_le_bytes());
+    let _ = flash.write(WIFI_CFG_OFF, &sec);
+}
+
+fn parse_u8_param(hdr: &[u8], key: &[u8]) -> Option<u8> {
+    let pos = find_subslice(hdr, key)? + key.len();
+    let mut v: u32 = 0;
+    let mut any = false;
+    for &b in &hdr[pos..] {
+        if b.is_ascii_digit() {
+            v = v * 10 + (b - b'0') as u32;
+            any = true;
+        } else {
+            break;
+        }
+    }
+    if any && v <= 255 { Some(v as u8) } else { None }
+}
 
 const INDEX_HTML: &str = r#"<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open-DMT99</title><style>
 body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.4 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
@@ -176,6 +236,7 @@ enum ReqKind {
     DmtOta { total: usize, written: usize },
     RvswdProbe,
     RvswdFlash { total: usize, written: usize, addr: u32 },
+    CtrlOk,
     NotFound,
 }
 
@@ -530,20 +591,23 @@ async fn main(spawner: Spawner) {
         esp_radio::wifi::new(radio_ctrl, peripherals.WIFI, WifiConfig::default())
             .expect("wifi::new");
 
-    let client_cfg = ModeConfig::Client(
-        ClientConfig::default()
-            .with_ssid(String::from(WIFI_SSID))
-            .with_password(String::from(WIFI_PASS)),
-    );
-    wifi_ctrl.set_config(&client_cfg).expect("set_config");
-    let _ = wifi_ctrl.set_power_saving(esp_radio::wifi::PowerSaveMode::Maximum);
-    wifi_ctrl.start().expect("wifi::start");
-
-    unsafe {
-        let _ = esp_wifi_set_max_tx_power(34); // 8.5 dBm
+    let (mut cur_ssid, mut cur_pass) = load_wifi_cfg(&mut flash);
+    let mut wifi_configured = !cur_ssid.is_empty();
+    let mut wifi_active = wifi_configured;
+    if wifi_configured {
+        let client_cfg = ModeConfig::Client(
+            ClientConfig::default()
+                .with_ssid(cur_ssid.clone())
+                .with_password(cur_pass.clone()),
+        );
+        let _ = wifi_ctrl.set_config(&client_cfg);
+        let _ = wifi_ctrl.set_power_saving(esp_radio::wifi::PowerSaveMode::Maximum);
+        let _ = wifi_ctrl.start();
+        unsafe {
+            let _ = esp_wifi_set_max_tx_power(34); // 8.5 dBm
+        }
+        let _ = wifi_ctrl.connect();
     }
-
-    let _ = wifi_ctrl.connect();
 
     let mut device: WifiDevice<'_> = interfaces.sta;
     let mac = device.mac_address();
@@ -592,14 +656,51 @@ async fn main(spawner: Spawner) {
     let mut raw_rx: u32 = 0;
     let mut raw_ring = [0u8; 12];
     let mut raw_pos: usize = 0;
-    let mut wifi_active = true;
     let mut seen_radio_cfg = false;
+    let mut pending_ctrl: Option<(u8, u8)> = None;
 
     loop {
         if let Some(t) = reboot_at {
             if Instant::now() >= t {
                 delay_ms(50);
                 software_reset();
+            }
+        }
+
+        // BLE Write karakteristiğinden gelen komutları (0x01: Uzaktan kontrol, 0x02: Wi-Fi kurulumu) işle
+        if let Some((cbuf, clen)) = ble::take_ble_command() {
+            if clen >= 3 && cbuf[0] == 0x01 {
+                pending_ctrl = Some((cbuf[1], cbuf[2]));
+            } else if clen >= 3 && cbuf[0] == 0x02 {
+                let sl = (cbuf[1] as usize).min(32);
+                if clen >= 3 + sl {
+                    let pl = (cbuf[2 + sl] as usize).min(64);
+                    if clen >= 3 + sl + pl {
+                        if let (Ok(ns), Ok(np)) = (
+                            core::str::from_utf8(&cbuf[2..2 + sl]),
+                            core::str::from_utf8(&cbuf[3 + sl..3 + sl + pl]),
+                        ) {
+                            if !ns.is_empty() {
+                                cur_ssid = String::from(ns);
+                                cur_pass = String::from(np);
+                                save_wifi_cfg(&mut flash, &cur_ssid, &cur_pass);
+                                wifi_configured = true;
+                                wifi_active = true;
+                                let _ = wifi_ctrl.stop();
+                                let client_cfg = ModeConfig::Client(
+                                    ClientConfig::default()
+                                        .with_ssid(cur_ssid.clone())
+                                        .with_password(cur_pass.clone()),
+                                );
+                                let _ = wifi_ctrl.set_config(&client_cfg);
+                                let _ = wifi_ctrl.set_power_saving(esp_radio::wifi::PowerSaveMode::Maximum);
+                                let _ = wifi_ctrl.start();
+                                let _ = wifi_ctrl.connect();
+                                ip_addr = Ipv4Address::UNSPECIFIED;
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -640,12 +741,24 @@ async fn main(spawner: Spawner) {
                         bp[6..10].copy_from_slice(&meter.value.to_le_bytes());
                         bp[10..14].copy_from_slice(&meter.rx_count.to_le_bytes());
                         ble::update_shared_meter(bp);
+                        // Bekleyen uzaktan kontrol komutu varsa telemetri sonrasındaki 3 ms pencerede hemen yolla
+                        if let Some((ck, cv)) = pending_ctrl.take() {
+                            let mut c = [0u8; 8];
+                            c[0] = 0xD9;
+                            c[1] = 0x43; // CMD_CTRL
+                            c[2] = ck;
+                            c[3] = cv;
+                            let hc = crc16(&c[..6]);
+                            c[6..8].copy_from_slice(&hc.to_le_bytes());
+                            let _ = uart.write(&c);
+                            let _ = uart.flush();
+                        }
                         let rc = u_rx[12];
                         if rc != 0 || seen_radio_cfg {
                             seen_radio_cfg = true;
                             meter.radio_cfg = rc;
                             ble::set_ble_enabled((rc & 2) != 0);
-                            let want_wifi = (rc & 1) != 0;
+                            let want_wifi = wifi_configured && (rc & 1) != 0;
                             if want_wifi != wifi_active {
                                 wifi_active = want_wifi;
                                 if wifi_active {
@@ -776,6 +889,13 @@ async fn main(spawner: Spawner) {
                                 } else {
                                     req = ReqKind::NotFound;
                                 }
+                            } else {
+                                req = ReqKind::NotFound;
+                            }
+                        } else if hdr.starts_with(b"GET /ctrl?") {
+                            if let (Some(k), Some(v)) = (parse_u8_param(hdr, b"k="), parse_u8_param(hdr, b"v=")) {
+                                pending_ctrl = Some((k, v));
+                                req = ReqKind::CtrlOk;
                             } else {
                                 req = ReqKind::NotFound;
                             }
@@ -1072,6 +1192,13 @@ async fn main(spawner: Spawner) {
                         }
                     }
                     let _ = sock.send_slice(resp.as_bytes());
+                    sock.close();
+                    req = ReqKind::None;
+                }
+                ReqKind::CtrlOk => {
+                    let _ = sock.send_slice(
+                        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"ok\":true}\n",
+                    );
                     sock.close();
                     req = ReqKind::None;
                 }

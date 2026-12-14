@@ -20,9 +20,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -361,6 +363,7 @@ fun OpenDmt99App() {
                     }
                 )
                 3 -> DeviceOtaTab(
+                    useBle = useBle,
                     wifiIp = wifiIp,
                     devVer = devVer,
                     devSlot = devSlot,
@@ -372,12 +375,27 @@ fun OpenDmt99App() {
                         wifiIp = it
                         prefs.edit().putString("wifi_ip", it).apply()
                     },
+                    onSendCtrl = { k, v ->
+                        if (useBle) {
+                            val ok = bleClient.sendCtrl(k, v)
+                            otaMsg = if (ok) "BLE KOMUT OK ($k=$v)" else "BLE BAĞLI DEĞİL"
+                        } else {
+                            scope.launch {
+                                val r = wifi.sendCtrl(wifiIp.trim(), k, v)
+                                otaMsg = if (r.isSuccess) "LAN KOMUT OK ($k=$v)" else "KOMUT HATA"
+                            }
+                        }
+                    },
+                    onProvisionWifi = { ssid, pass ->
+                        val ok = bleClient.provisionWifi(ssid.trim(), pass)
+                        otaMsg = if (ok) "WI-FI BİLGİLERİ BLE İLE ESP32'YE KAYDEDİLDİ" else "ÖNCE BLE İLE BAĞLANIN"
+                    },
                     onRefreshStatus = {
                         scope.launch {
                             wifi.fetchStatus(wifiIp.trim()).onSuccess { raw ->
                                 runCatching {
                                     val j = JSONObject(raw)
-                                    devVer = j.optString("ver", "--")
+                                    devVer = "${j.optString("ver", "--")} (${j.optInt("temp_c", 0)}°C)"
                                     devSlot = j.optString("slot", "--")
                                     devUptime = "${j.optLong("uptime_s", 0)} s"
                                     devRx = "${j.optLong("dmt_rx", 0)} pkt"
@@ -986,6 +1004,7 @@ private fun DataloggerTab(
 
 @Composable
 private fun DeviceOtaTab(
+    useBle: Boolean,
     wifiIp: String,
     devVer: String,
     devSlot: String,
@@ -994,11 +1013,86 @@ private fun DeviceOtaTab(
     otaBusy: Boolean,
     otaMsg: String,
     onIpChange: (String) -> Unit,
+    onSendCtrl: (Int, Int) -> Unit,
+    onProvisionWifi: (String, String) -> Unit,
     onRefreshStatus: () -> Unit,
     onPickOta: (String) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
-        // Ağ Ayarı
+    var provSsid by remember { mutableStateOf("") }
+    var provPass by remember { mutableStateOf("") }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+    ) {
+        // 1. Uzaktan Kontrol (Mod / Tema / Parlaklık / Buzzer / HOLD / REL)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(PanelBg)
+                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                "DMT-99 UZAKTAN KONTROL (${if (useBle) "BLE" else "LAN"})",
+                color = CyanTrace,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.sp
+            )
+            val row1 = listOf("AUTO" to 0x14, "V DC" to 0x0C, "V AC" to 0x0D, "OHM" to 0x0B, "SÜR" to 0x8E)
+            val row2 = listOf("DİYOT" to 0x0E, "KAP" to 0x0A, "HZ" to 0x0F, "mA=" to 0x11, "NCV" to 0x09)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                row1.forEach { (lbl, id) ->
+                    TechButton(lbl, CyanTrace, modifier = Modifier.weight(1f)) { onSendCtrl(1, id) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                row2.forEach { (lbl, id) ->
+                    TechButton(lbl, CyanTrace, modifier = Modifier.weight(1f)) { onSendCtrl(1, id) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                TechButton("HOLD", AmberHold, modifier = Modifier.weight(1f)) { onSendCtrl(6, 1) }
+                TechButton("REL", SignalGreen, modifier = Modifier.weight(1f)) { onSendCtrl(6, 2) }
+                TechButton("SES AÇ", InkMain, modifier = Modifier.weight(1f)) { onSendCtrl(4, 1) }
+                TechButton("SES KAP", InkMuted, modifier = Modifier.weight(1f)) { onSendCtrl(4, 0) }
+            }
+            Text("TEMA & PARLAKLIK", color = InkMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf("LACİ" to 0, "KAĞIT" to 1, "TUR" to 2, "YEŞİL" to 3).forEach { (lbl, id) ->
+                    TechButton(lbl, InkMain, modifier = Modifier.weight(1f)) { onSendCtrl(2, id) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(20, 50, 80, 100).forEach { p ->
+                    TechButton("$p%", InkMuted, modifier = Modifier.weight(1f)) { onSendCtrl(3, p) }
+                }
+            }
+        }
+
+        // 2. BLE Üzerinden Wi-Fi Kurulumu (NVS Kayıt)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(PanelBg)
+                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("WI-FI KURULUMU (BLE → ESP32 FLASH)", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.sp)
+            TechTextField(provSsid, { provSsid = it }, "Wi-Fi Ağ Adı (SSID)")
+            TechTextField(provPass, { provPass = it }, "Wi-Fi Şifresi")
+            TechButton("ESP32'YE KAYDET VE BAĞLAN (BLE)", SignalGreen, filled = true, enabled = provSsid.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                onProvisionWifi(provSsid, provPass)
+            }
+        }
+
+        // 3. LAN & Cihaz Durumu
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1010,33 +1104,17 @@ private fun DeviceOtaTab(
         ) {
             Text("LAN ADRESİ", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(DisplayBg)
-                        .border(1.dp, HairlineHi, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 10.dp, vertical = 10.dp)
-                ) {
-                    BasicTextField(
-                        value = wifiIp,
-                        onValueChange = onIpChange,
-                        singleLine = true,
-                        textStyle = TextStyle(color = InkMain, fontSize = 14.sp, fontFamily = FontFamily.Monospace),
-                        cursorBrush = SolidColor(CyanTrace),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                Box(Modifier.weight(1f)) { TechTextField(wifiIp, onIpChange, "192.168.0.70") }
                 TechButton("SORGULA", CyanTrace, onClick = onRefreshStatus)
             }
             KeyValRow("ESP32 FW", devVer)
             KeyValRow("OTA SLOT", devSlot)
             KeyValRow("UPTIME", devUptime)
             KeyValRow("DMT-99 RX", devRx)
-            KeyValRow("BLE GATT", "d9900001-...")
+            KeyValRow("BLE GATT", "d9900001..03")
         }
 
-        // Kablosuz Firmware Güncelleme
+        // 4. Kablosuz Firmware Güncelleme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1059,6 +1137,30 @@ private fun DeviceOtaTab(
                 Text(otaMsg, color = SignalGreen, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             }
         }
+    }
+}
+
+@Composable
+private fun TechTextField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(4.dp))
+            .background(DisplayBg)
+            .border(1.dp, HairlineHi, RoundedCornerShape(4.dp))
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+        if (value.isEmpty()) {
+            Text(placeholder, color = InkDim, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(color = InkMain, fontSize = 13.sp, fontFamily = FontFamily.Monospace),
+            cursorBrush = SolidColor(CyanTrace),
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

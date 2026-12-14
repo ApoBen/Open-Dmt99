@@ -12,10 +12,15 @@ use trouble_host::prelude::*;
 /// [0] st, [1] mode, [2] unit, [3] decimals, [4] flags, [5] battery,
 /// [6..10] value (i32 LE), [10..14] rx_count (u32 LE), [14..16] 0
 pub static SHARED_METER: Mutex<RefCell<[u8; 16]>> = Mutex::new(RefCell::new([0u8; 16]));
+pub static PENDING_CMD: Mutex<RefCell<Option<([u8; 64], usize)>>> = Mutex::new(RefCell::new(None));
 pub static BLE_ENABLED: AtomicBool = AtomicBool::new(true);
 
 pub fn set_ble_enabled(on: bool) {
     BLE_ENABLED.store(on, Ordering::Relaxed);
+}
+
+pub fn take_ble_command() -> Option<([u8; 64], usize)> {
+    critical_section::with(|cs| PENDING_CMD.borrow_ref_mut(cs).take())
 }
 
 pub fn update_shared_meter(pkt: [u8; 16]) {
@@ -45,6 +50,8 @@ struct BatteryService {
 struct MeterService {
     #[characteristic(uuid = "d9900002-0000-1000-8000-00805f9b34fb", read, notify)]
     reading: [u8; 16],
+    #[characteristic(uuid = "d9900003-0000-1000-8000-00805f9b34fb", write, write_without_response, value = [0u8; 64])]
+    command: [u8; 64],
 }
 
 #[embassy_executor::task]
@@ -100,6 +107,17 @@ pub async fn ble_task(connector: BleConnector<'static>, mac: [u8; 6]) {
                                 match gatt_conn.next().await {
                                     GattConnectionEvent::Disconnected { .. } => break,
                                     GattConnectionEvent::Gatt { event } => {
+                                        if let GattEvent::Write(ref we) = event {
+                                            if we.handle() == server.meter.command.handle {
+                                                let d = we.data();
+                                                let mut buf = [0u8; 64];
+                                                let n = d.len().min(64);
+                                                buf[..n].copy_from_slice(&d[..n]);
+                                                critical_section::with(|cs| {
+                                                    *PENDING_CMD.borrow_ref_mut(cs) = Some((buf, n));
+                                                });
+                                            }
+                                        }
                                         if let Ok(reply) = event.accept() {
                                             reply.send().await;
                                         }
