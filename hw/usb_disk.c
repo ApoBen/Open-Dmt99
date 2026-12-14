@@ -492,12 +492,13 @@ void usb_disk_poll(void) {
                             if (sl >= 0) {
                                 nes_wr_slot = (int8_t)sl;
                                 nes_wr_base_lba = cur_lba;
-                                w25q_nes_erase_slot((uint8_t)sl);
                             }
                         }
                         if (nes_wr_slot >= 0 && cur_lba >= nes_wr_base_lba) {
                             uint32_t off = (cur_lba - nes_wr_base_lba) * 512u;
                             if (off < W25Q_NES_MAX_BYTES) {
+                                // Her 4 KB sınırında yalnızca o sektörü sil (~40 ms -> USB timeout olmaz!)
+                                if ((off & 4095u) == 0u) w25q_nes_erase_4k((uint8_t)nes_wr_slot, off);
                                 w25q_nes_write_page((uint8_t)nes_wr_slot, off, tx_scratch, 512u);
                             }
                         }

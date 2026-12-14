@@ -36,7 +36,7 @@ bool w25q_save_screenshot(const ui_t *u, uint32_t now_ms, uint16_t *band_px);
 // NES ROM yönetimi (W25Q64)
 void w25q_nes_load_table(w25q_nes_entry_t out[W25Q_NES_SLOTS]);
 int  w25q_nes_alloc_slot(const char name11[11]); // var olanı veya boş slotu döner, yer yoksa -1
-void w25q_nes_erase_slot(uint8_t slot);
+void w25q_nes_erase_4k(uint8_t slot, uint32_t off);
 void w25q_nes_write_page(uint8_t slot, uint32_t off, const uint8_t *buf, uint32_t len);
 void w25q_nes_commit_slot(uint8_t slot, const char name11[11], uint32_t size);
 bool w25q_nes_delete_slot(uint8_t slot);

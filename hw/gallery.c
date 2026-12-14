@@ -395,6 +395,9 @@ void console_run(const ui_t *u, uint16_t *band_px) {
             } else {
                 if (stage_nes_to_xip(u, band_px, items[sel].slot, items[sel].size)) {
                     run_nes_emulator(band_px, (const uint8_t *)NES_XIP_BASE, items[sel].size, false, u->set.buzzer != 0);
+                } else {
+                    show_loading(u, band_px, "GECERSIZ / BOZUK ROM!");
+                    for (uint32_t wt = now_ms(); now_ms() - wt < 1000u; ) sys_feed();
                 }
             }
             dirty = true;

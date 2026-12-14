@@ -302,13 +302,11 @@ int w25q_nes_alloc_slot(const char name11[11]) {
     return -1;
 }
 
-void w25q_nes_erase_slot(uint8_t slot) {
-    if (!w25q_ok || slot >= W25Q_NES_SLOTS) return;
+void w25q_nes_erase_4k(uint8_t slot, uint32_t off) {
+    if (!w25q_ok || slot >= W25Q_NES_SLOTS || off >= W25Q_NES_STRIDE) return;
     uint32_t base = W25Q_NES_BASE + (uint32_t)slot * W25Q_NES_STRIDE;
-    for (uint32_t s = 0; s < 12u; s++) { // 12 x 4 KB = 48 KB
-        sys_feed();
-        w25q_erase_4k(base + s * 4096u);
-    }
+    sys_feed();
+    w25q_erase_4k(base + (off & ~4095u));
 }
 
 void w25q_nes_write_page(uint8_t slot, uint32_t off, const uint8_t *buf, uint32_t len) {
