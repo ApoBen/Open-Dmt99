@@ -31,13 +31,20 @@
 static int32_t sin_lut[256];
 
 static void init_math_lut(void) {
-    for (int i = 0; i < 256; i++) {
-        int q = i & 127;
-        int32_t p = q * (128 - q);
-        int32_t val = (p << 18) / (16384 - p + 1);
-        if (val > FP_ONE) val = FP_ONE;
-        sin_lut[i] = (i >= 128) ? -val : val;
+    // 5. derece Taylor (x - x^3/6 + x^5/120) ile 16.16 hassas çeyrek dalga sinüs tablosu
+    for (int i = 0; i <= 64; i++) {
+        // x = i * (pi / 128) in 16.16 fixed point (pi/128 * 65536 = 1608.495 -> 16085 / 10)
+        int64_t x = ((int64_t)i * 16085LL + 5LL) / 10LL;
+        int64_t x2 = (x * x) >> 16;
+        int64_t x3 = (x2 * x) >> 16;
+        int64_t x5 = (x3 * x2) >> 16;
+        int32_t v = (int32_t)(x - (x3 / 6LL) + (x5 / 120LL));
+        if (v > FP_ONE) v = FP_ONE;
+        sin_lut[i] = v;
+        if (i < 64) sin_lut[128 - i] = v;
     }
+    for (int i = 1; i < 128; i++) sin_lut[128 + i] = -sin_lut[i];
+    sin_lut[128] = 0;
 }
 
 static inline int32_t fp_sin(uint8_t a) { return sin_lut[a]; }
@@ -138,7 +145,8 @@ void voltdoom_run(uint16_t *band_px, bool sound_on) {
     uint8_t sfx_type = 0, music_step = 0;
     for (int i = 0; i < MAX_ENEMIES; i++) en[i] = init_enemies[i];
 
-    // Giriş tuşunun bırakılmasını bekle
+    // Giriş tuşunun bırakılmasını bekle ve sesi temiz başlat
+    beep_freq(0);
     while (keys_raw() & (K_POWER | K_HOLD | K_AUTO)) { sys_feed(); }
 
     uint32_t last_ms = now_ms(), frame = 0;
@@ -201,8 +209,8 @@ void voltdoom_run(uint16_t *band_px, bool sound_on) {
         if (raw & K_HOLD) { nx += dx; ny += dy; }
         if (raw & K_NCV)  { nx -= dx; ny -= dy; }
         uint8_t cx = world_map[py >> FP_SHIFT][nx >> FP_SHIFT];
-        uint8_t cy = world_map[ny >> FP_SHIFT][px >> FP_SHIFT];
         if (cx == 0) px = nx;
+        uint8_t cy = world_map[ny >> FP_SHIFT][px >> FP_SHIFT];
         if (cy == 0) py = ny;
         if (cx == 4 || cy == 4) { won = true; sfx_type = 1; sfx_timer = 350; }
 
@@ -234,16 +242,19 @@ void voltdoom_run(uint16_t *band_px, bool sound_on) {
         for (int i = 0; i < MAX_ENEMIES; i++) {
             if (!en[i].active) continue;
             int32_t vx = px - en[i].x, vy = py - en[i].y;
-            int32_t da = (vx < 0 ? -vx : vx) + (vy < 0 ? -vy : vy);
-            if (da < 6 * FP_ONE && da > 32768) {
+            int32_t vx8 = vx >> 8, vy8 = vy >> 8;
+            int32_t dist2 = vx8 * vx8 + vy8 * vy8; // (1.0 birim)^2 = 256^2 = 65536
+            if (dist2 < 36 * 65536 && dist2 > 16384) { // 0.5..6.0 birim gerçek Öklid menzili
                 int32_t sx = en[i].x + (vx > 0 ? 1200 : -1200);
-                int32_t sy = en[i].y + (vy > 0 ? 1200 : -1200);
                 if (world_map[en[i].y >> FP_SHIFT][sx >> FP_SHIFT] == 0) en[i].x = sx;
+                int32_t sy = en[i].y + (vy > 0 ? 1200 : -1200);
                 if (world_map[sy >> FP_SHIFT][en[i].x >> FP_SHIFT] == 0) en[i].y = sy;
-            } else if (da <= 32768) {
-                hp -= 1;
-                dmg_flash = 2;
-                if ((frame & 3u) == 0) { sfx_type = 2; sfx_timer = 60; }
+            } else if (dist2 <= 16384) {
+                if ((frame & 3u) == 0) {
+                    hp -= 4;
+                    dmg_flash = 4;
+                    sfx_type = 2; sfx_timer = 60;
+                }
             }
         }
 
