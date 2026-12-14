@@ -25,5 +25,5 @@ uint8_t keys_step(keys_t *k, uint8_t raw, uint32_t now) {
 }
 
 uint32_t keys_held(const keys_t *k, uint32_t now) {
-    return k->down ? now - k->t_down : 0;
+    return (k->down && (int32_t)(now - k->t_down) > 0) ? (now - k->t_down) : 0;
 }

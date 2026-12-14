@@ -251,8 +251,8 @@ int main(void) {
     uint32_t prev_sec = 0, t_last_draw = 0;
     uint32_t prev_fp = 0;
     for (;;) {
-        uint32_t t = now_ms();
         poll();
+        uint32_t t = now_ms();
         uint8_t down = ev_down, up = ev_up;
         ev_down = ev_up = 0;
         uint32_t held = keys_held(&k, t);
