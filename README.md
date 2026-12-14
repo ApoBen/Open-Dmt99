@@ -1,4 +1,4 @@
-[English](README.md) | [Türkçe](README.tr.md)
+ta[English](README.md) | [Türkçe](README.tr.md)
 
 <h1 align="center">Open-DMT99</h1>
 
@@ -118,9 +118,11 @@ cd android && ./gradlew assembleDebug
 
 ## Safety
 
-- This firmware is not certified and comes with no warranty. A wrong voltage reading can kill.
-- Do not use it on mains voltage until you have independently verified its accuracy.
-- The charging screen does not electrically disconnect the probes. Do not measure while charging.
+- **No certification / warranty:** This firmware is uncertified and provided as-is. A wrong or delayed reading can cause injury or death. Do not use it to verify absence of voltage ("dead circuit" testing) on mains or high-energy circuits until independently verified against a calibrated reference meter.
+- **Never measure while USB-C is connected:** When plugged into a PC or charger (`OPEN-DMT99` drive, `BOOT` mode, or charging screen), the meter's `COM`/GND is referenced to USB ground. The charging screen does **not** electrically disconnect the probes — touching mains or non-isolated circuits can destroy your PC or cause electric shock.
+- **Internal ESP32-C3 modification voids CAT rating:** Adding an internal ESP32-C3 SuperMini places low-voltage wiring inside the enclosure. Keep all wires well away from the input jacks and fuses and insulate them thoroughly; treat the modified meter as unrated for CAT II/III high-energy mains work.
+- **`REL` and `HOLD` modes:** In `REL` mode a live high voltage can display `0.00 V` (the `HV!` badge still triggers from the raw voltage, never assume `0.00 V` means safe). If `HOLD` or `Auto-HOLD` is active and live hazardous voltage (`>= 30 V AC` or `>= 60 V DC`) is detected, firmware `v0.8.4+` automatically releases `HOLD`, beeps, and displays the live `HV!` reading.
+- **Console (`V + POWER`) and `BOOT` (`AUTO + POWER`) modes:** Measurement and `HV!` warnings are completely disabled in these modes — always unplug test probes before entering them.
 
 ## License
 

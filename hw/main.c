@@ -112,6 +112,15 @@ static void poll(void) {
     if (s != sounding) beep_set(sounding = s);
     if (u.screen == SCR_CHARGE) usb_disk_poll();
 }
+static bool reading_is_hv(const reading_t *r) {
+    if (r->st != RD_OK || (r->mode != MD_VDC && r->mode != MD_VAC)) return false;
+    int64_t v = r->value < 0 ? -(int64_t)r->value : (int64_t)r->value;
+    for (int i = r->decimals; i < 4; i++) v *= 10;
+    int64_t lim = (r->mode == MD_VAC ? 30 : 60);
+    if (r->unit == UN_V) return v >= lim * 10000;
+    if (r->unit == UN_MV) return v >= lim * 10000000;
+    return false;
+}
 static bool packets(void) {
     bool fed = false;
     for (; q_out != q_in; q_out = (q_out + 1) % 8) {
@@ -139,6 +148,14 @@ static bool packets(void) {
         }
         reading_t filt;
         if (!smart_feed(&sm, &r, now_ms(), &filt)) continue;
+        // Güvenlik: HOLD veya Auto-HOLD açıkken canlı girişte tehlikeli gerilim (>=30V AC / >=60V DC)
+        // algılanırsa kilidi anında bırak, gerçek HV değerini göster ve ikaz sesi ver!
+        if (reading_is_hv(&filt) && (hold || u.ahold_st == 2)) {
+            hold = false;
+            ui_ahold_set(&u, false);
+            pattern = BEEP_SHORT;
+            t_beep = now_ms();
+        }
         if (!hold) { last = filt; have_last = true; }
         if (ui_ahold_feed(&u, &filt)) { pattern = BEEP_KEY; t_beep = now_ms(); }
         last.hold = hold;

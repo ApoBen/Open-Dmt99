@@ -118,9 +118,11 @@ cd android && ./gradlew assembleDebug
 
 ## Güvenlik
 
-- Bu yazılım sertifikalı değildir ve garantisi yoktur. Yanlış gösterilen bir gerilim öldürebilir.
-- Doğruluğunu kendiniz doğrulamadan şebeke geriliminde kullanmayın.
-- Şarj ekranı probları elektriksel olarak ayırmaz. Şarj olurken ölçüm yapmayın.
+- **Sertifika / garanti yoktur:** Bu yazılım sertifikasızdır ve olduğu gibi sunulur. Yanlış veya gecikmeli bir ölçüm yaralanmaya ya da ölüme yol açabilir. Kalibre edilmiş bir referans multimetreyle doğrulanana kadar şebeke veya yüksek enerjili hatlarda "enerji yok" teyidi için kullanmayın.
+- **USB-C takılıyken kesinlikle ölçüm yapmayın:** Cihaz PC'ye veya adaptöre bağlıyken (`OPEN-DMT99` diski, `BOOT` modu veya şarj ekranı) cihazın `COM`/GND hattı USB toprağına bağlıdır. Şarj ekranı probları **elektriksel olarak ayırmaz** — şebekeye veya izole olmayan devreye değdirmek bilgisayarınızı yakabilir veya elektrik çarpmasına yol açabilir.
+- **Dahili ESP32-C3 modifikasyonu CAT derecesini düşürür:** Kasa içine eklenen ESP32-C3 SuperMini ve kabloları, yüksek gerilim giriş jakları ve sigortalarla aynı gövdededir. Kabloları yüksek gerilim bölgesinden uzak tutup iyice izole edin; modifiye edilmiş cihazı CAT II/III yüksek enerjili şebeke işleri için sertifikalı saymayın.
+- **`REL` ve `HOLD` modları:** `REL` modunda yüksek gerilim varken ekranda `0.00 V` görünebilir (`HV!` uyarısı ham gerilime göre yine de yanar; `0.00 V` yazmasına güvenerek iletkene dokunmayın). `v0.8.4+` sürümünden itibaren `HOLD` veya `Oto-Tut` açıkken canlı girişte tehlikeli gerilim (`>= 30 V AC` veya `>= 60 V DC`) algılanırsa yazılım kilidi otomatik bırakır, ikaz sesi verir ve canlı `HV!` değerini gösterir.
+- **Konsol (`V + POWER`) ve `BOOT` (`AUTO + POWER`) modları:** Bu modlarda ölçüm ve `HV!` uyarıları tamamen kapalıdır — girmeden önce probları cihazdan mutlaka çıkarın.
 
 ## Lisans
 
