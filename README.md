@@ -82,6 +82,18 @@ If you add an internal **ESP32-C3 SuperMini** for BLE/Wi-Fi, connect only 4 wire
 | `SWDIO` | `PA13` | `GPIO0` | DMT-99 RX / RVSWD SWDIO |
 | `SWCLK` | `PA14` | `GPIO1` | DMT-99 TX / RVSWD SWCLK |
 
+**Pad order (as seen on the board, top → bottom along the right edge, next to the buzzer):**
+
+```
+ [ SWD header, 4 pads ]            ESP32-C3 SuperMini
+  1  square pad  (3V3)   ───────── 3V3
+  2  round pad   (GND)   ───────── GND      (buzzer side)
+  3  SWDIO  (PA13)       ───────── GPIO0
+  4  SWCLK  (PA14)       ───────── GPIO1
+```
+
+> Double-check pad 1 (square) and GND with a multimeter before powering. A swapped `3V3`/`GND` will destroy the ESP32-C3.
+
 > Wi-Fi credentials do **not** need to be hardcoded at build time. Flash the ESP32-C3, connect over BLE (`Open-DMT99`, GATT service `d9900001-0000-1000-8000-00805f9b34fb`), and configure Wi-Fi from the Android app's **Device** tab (saved to ESP32 Flash).
 
 ## Architecture
@@ -130,7 +142,7 @@ cd android && ./gradlew assembleDebug
 > This is **not** the original FNIRSI software and **not** the original bootloader. Installing it replaces the factory firmware **and** the factory bootloader, voids any warranty, and offers **no protection guarantee** of any kind (no input-protection, safety or accuracy guarantee). You do this entirely at your own risk; a failed or interrupted flash can leave the meter unbootable.
 
 - **Back up first.** Before flashing, dump your meter's original flash (SWD programmer such as WCH-LinkE) and keep the file. The original firmware is **not** distributed here, so this backup is the only way back to stock.
-- **Bootloader:** Open-DMT99 ships its own USB-C `BOOT` bootloader (`boot/`, `AUTO + POWER`). The application image uses the same layout as the stock `APP` image (vector table at `0x08006400`), so it may be loadable by the stock bootloader, but this has **not** been tested — do not rely on it.
+- **Bootloader:** Open-DMT99 ships and recommends its own USB-C `BOOT` bootloader (`boot/`, `AUTO + POWER`); this is the only setup that has been tested. Compatibility with the stock FNIRSI bootloader is **untested** (the author has no copy of it), so do not rely on it.
 - **Not a safety instrument.** Input protection is the hardware's own; this firmware cannot add any. See [Safety](#safety).
 - **Games / NES:** No ROMs are included. Use only homebrew or ROMs you legally own. NES is a registered trademark of Nintendo; the project is unaffiliated.
 
@@ -138,4 +150,4 @@ cd android && ./gradlew assembleDebug
 
 Open-DMT99 is licensed under [GPL-3.0-or-later](LICENSE). The measurement packet parser and captured packets come from [POTAT-99](https://github.com/smhgzll/dmt-99-multimeter-custom-firmware) under the [MIT license](third_party/potat99/LICENSE).
 
-This project is not affiliated with or endorsed by FNIRSI. The names FNIRSI and DMT-99 only identify the compatible device. The repository contains **no FNIRSI code, images, firmware files, or copyrighted NES ROMs**. The NES emulator in `game/nes.c` is a minimal Mapper-0 implementation provided for homebrew use.
+This project is not affiliated with or endorsed by FNIRSI. The names FNIRSI and DMT-99 only identify the compatible device. The repository contains **no FNIRSI code, images, firmware files, or copyrighted NES ROMs**. The NES emulator in `game/nes.c` is an independent minimal Mapper-0 implementation written for this project from public NESdev documentation; no third-party emulator source code was copied.

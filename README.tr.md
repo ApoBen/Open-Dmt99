@@ -82,6 +82,18 @@ BLE/Wi-Fi için dahili bir **ESP32-C3 SuperMini** eklemek isterseniz DMT-99 üze
 | `SWDIO` | `PA13` | `GPIO0` | DMT-99 RX / RVSWD SWDIO |
 | `SWCLK` | `PA14` | `GPIO1` | DMT-99 TX / RVSWD SWCLK |
 
+**Pad sırası (kart üzerinde, sağ kenarda buzzer'ın yanında, yukarıdan aşağıya):**
+
+```
+ [ SWD başlığı, 4 pad ]            ESP32-C3 SuperMini
+  1  kare pad    (3V3)   ───────── 3V3
+  2  yuvarlak pad (GND)  ───────── GND      (buzzer tarafı)
+  3  SWDIO  (PA13)       ───────── GPIO0
+  4  SWCLK  (PA14)       ───────── GPIO1
+```
+
+> Güç vermeden önce 1. pad (kare) ve GND'yi multimetreyle doğrulayın. `3V3`/`GND` ters bağlanırsa ESP32-C3 yanar.
+
 > Wi-Fi bilgilerini derleme sırasında koda yazmak **gerekmez**. ESP32-C3'ü yükleyip Android uygulamasından BLE ile (`Open-DMT99`, GATT servisi `d9900001-0000-1000-8000-00805f9b34fb`) bağlanın ve **CİHAZ** sekmesinden Wi-Fi SSID/şifresini ESP32 Flash'ına kaydedin.
 
 ## Mimari
@@ -130,7 +142,7 @@ cd android && ./gradlew assembleDebug
 > Bu yazılım **orijinal FNIRSI yazılımı değildir** ve bootloader'ı da **orijinal değildir**. Kurulum fabrika yazılımını **ve** fabrika bootloader'ını değiştirir, garantiyi bozar ve **hiçbir koruma garantisi vermez** (giriş koruması, güvenlik veya doğruluk garantisi yoktur). Tüm risk size aittir; yarım kalan veya başarısız bir yükleme cihazı açılmaz hale getirebilir.
 
 - **Önce yedek alın.** Yüklemeden önce cihazın orijinal Flash'ını bir SWD programlayıcıyla (ör. WCH-LinkE) okuyup saklayın. Orijinal yazılım burada **dağıtılmaz**; bu yedek stok sürüme dönmenin tek yoludur.
-- **Bootloader:** Open-DMT99 kendi USB-C `BOOT` bootloader'ıyla gelir (`boot/`, `AUTO + POWER`). Uygulama imajı stok `APP` imajıyla aynı düzendedir (vektör tablosu `0x08006400`), bu yüzden stok bootloader ile de yüklenebilir olabilir; ancak bu **test edilmedi**, buna güvenmeyin.
+- **Bootloader:** Open-DMT99 kendi USB-C `BOOT` bootloader'ıyla gelir (`boot/`, `AUTO + POWER`) ve onu öneririz; test edilen tek kurulum budur. Orijinal FNIRSI bootloader'ı ile uyumluluk **test edilmedi** (yazarda orijinal bootloader yedeği yok), buna güvenmeyin.
 - **Güvenlik cihazı değildir.** Giriş koruması donanımın kendisine aittir; bu yazılım koruma ekleyemez. Bkz. [Güvenlik](#güvenlik).
 - **Oyunlar / NES:** ROM dağıtılmaz. Yalnızca homebrew veya yasal olarak sahip olduğunuz ROM'ları kullanın. NES, Nintendo'nun tescilli markasıdır; proje ile bağlantısı yoktur.
 
@@ -138,4 +150,4 @@ cd android && ./gradlew assembleDebug
 
 Open-DMT99, [GPL-3.0-or-later](LICENSE) ile lisanslanmıştır. Ölçüm paketi çözücüsü ve kaydedilmiş paketler [POTAT-99](https://github.com/smhgzll/dmt-99-multimeter-custom-firmware) projesinden, [MIT lisansıyla](third_party/potat99/LICENSE) alınmıştır.
 
-Bu proje FNIRSI ile bağlantılı değildir ve FNIRSI tarafından onaylanmamıştır. FNIRSI ve DMT-99 adları yalnızca uyumlu cihazı belirtir. Depoda **FNIRSI'ye ait kod, görsel, yazılım dosyası veya telifli NES ROM'u bulunmaz**. `game/nes.c` içindeki NES emülatörü homebrew kullanımı için sunulan minimal bir Mapper-0 uygulamasıdır.
+Bu proje FNIRSI ile bağlantılı değildir ve FNIRSI tarafından onaylanmamıştır. FNIRSI ve DMT-99 adları yalnızca uyumlu cihazı belirtir. Depoda **FNIRSI'ye ait kod, görsel, yazılım dosyası veya telifli NES ROM'u bulunmaz**. `game/nes.c` içindeki NES emülatörü, bu proje için herkese açık NESdev belgelerinden yararlanılarak bağımsız yazılmış minimal bir Mapper-0 uygulamasıdır; üçüncü taraf emülatör kaynak kodu kopyalanmamıştır.
