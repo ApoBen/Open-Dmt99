@@ -16,6 +16,7 @@ data class MeterReading(
     val rawValue: Int = 0,
     val cfg1: Int = 0,
     val cfg2: Int = 0,
+    val cfg3: Int = 0,     // bit0-1: tema üst bitleri, bit2-4: Oto-Tut süresi (sn)
     val timestampMs: Long = System.currentTimeMillis()
 ) {
     val isHold get() = (flags and 1) != 0
@@ -30,7 +31,8 @@ data class MeterReading(
     val wifiEn get() = !hasCfg || (cfg1 and 1) != 0
     val bleEn get() = !hasCfg || (cfg1 and 2) != 0
     val buzzerOn get() = !hasCfg || (cfg1 and 4) != 0
-    val themeIdx get() = (cfg1 ushr 3) and 3
+    val themeIdx get() = ((cfg1 ushr 3) and 3) or ((cfg3 and 3) shl 2)
+    val autoHoldSec get() = ((cfg3 ushr 2) and 7).coerceIn(1, 5)
     val langIdx get() = (cfg1 ushr 5) and 1
     val fontIdx get() = (cfg1 ushr 6) and 1
     val viewIdx get() = ((cfg1 ushr 7) and 1) or (((cfg2 ushr 6) and 1) shl 1)
@@ -86,10 +88,11 @@ data class MeterReading(
             val flags = data[4].toInt() and 0xFF
             val battery = data[5].toInt() and 0xFF
             val value = bb.getInt(6)
-            val rxCount = bb.getInt(10).toLong() and 0xFFFFFFFFL
+            val rxCount = bb.getShort(10).toLong() and 0xFFFFL
+            val cfg3 = data[12].toInt() and 0xFF
             val cfg1 = if (data.size >= 16) (data[14].toInt() and 0xFF) else 0
             val cfg2 = if (data.size >= 16) (data[15].toInt() and 0xFF) else 0
-            return MeterReading(rxCount, st, mode, unit, decimals, flags, battery, value, cfg1, cfg2)
+            return MeterReading(rxCount, st, mode, unit, decimals, flags, battery, value, cfg1, cfg2, cfg3)
         }
     }
 }

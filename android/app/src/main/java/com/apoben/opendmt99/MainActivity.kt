@@ -1121,7 +1121,7 @@ private fun DeviceOtaTab(
     var provPass by remember { mutableStateOf("") }
 
     val langNames = arrayOf("Türkçe", "English")
-    val themeNames = arrayOf("Lacivert", "Kağıt", "Turuncu", "Yeşil")
+    val themeNames = arrayOf("Lacivert", "Kağıt", "Turuncu", "Yeşil", "OLED", "Kırmızı", "Mor", "Amber", "Nane")
     val fontNames = arrayOf("walcf", "daecer")
     val offVals = intArrayOf(0, 5, 15, 30)
     val offNames = arrayOf("Kapalı", "5 dk", "15 dk", "30 dk")
@@ -1243,8 +1243,8 @@ private fun DeviceOtaTab(
             SettingValueRow("Dil", langNames[reading.langIdx.coerceIn(0, 1)]) {
                 onSendCtrl(7, (reading.langIdx + 1) % 2)
             }
-            SettingValueRow("Tema", themeNames[reading.themeIdx.coerceIn(0, 3)]) {
-                onSendCtrl(2, (reading.themeIdx + 1) % 4)
+            SettingValueRow("Tema", themeNames[reading.themeIdx.coerceIn(0, 8)]) {
+                onSendCtrl(2, (reading.themeIdx + 1) % 9)
             }
             SettingValueRow("Yazı tipi", fontNames[reading.fontIdx.coerceIn(0, 1)]) {
                 onSendCtrl(8, (reading.fontIdx + 1) % 2)
@@ -1277,6 +1277,26 @@ private fun DeviceOtaTab(
                 }
             }
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(Hairline))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Oto-Tut süresi", color = InkMain, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StepPill("-") { onSendCtrl(14, (reading.autoHoldSec - 1).coerceAtLeast(1)) }
+                    Text(
+                        "${reading.autoHoldSec} sn",
+                        color = CyanTrace,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.width(42.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    StepPill("+") { onSendCtrl(14, (reading.autoHoldSec + 1).coerceAtMost(5)) }
+                }
+            }
             SettingValueRow("Otomatik kapanma", offNames[reading.offMinIdx.coerceIn(0, 3)]) {
                 val nextIdx = (reading.offMinIdx + 1) % 4
                 onSendCtrl(9, offVals[nextIdx])

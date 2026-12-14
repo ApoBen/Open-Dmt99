@@ -39,7 +39,8 @@ class WifiClient {
                 battery = j.optInt("battery"),
                 rawValue = j.optInt("value"),
                 cfg1 = j.optInt("cfg1"),
-                cfg2 = j.optInt("cfg2")
+                cfg2 = j.optInt("cfg2"),
+                cfg3 = j.optInt("cfg3")
             )
         }
     }
