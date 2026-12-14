@@ -48,7 +48,7 @@ The DMT-99 has solid hardware (CH32V303RCT6 RISC-V 144 MHz, 320×240 parallel LC
 | `POWER` | Normal multimeter boot: Auto, V DC/AC, mA/A DC/AC, Ω, Continuity, Diode, Capacitance, Hz/Duty, °C, NCV, Live wire. |
 | `HOLD` (short / long) | Short press cycles `Off → HOLD → Auto-HOLD → Off`; long press toggles `REL` (relative measurement). |
 | `NCV` (long press) | Captures a 320×240 `.BMP` screenshot to onboard 8 MiB Flash (white shutter border flash + beep). |
-| `AUTO` (long press) | Opens Settings (language, 8 colour-swatch themes, 2 fonts, brightness, auto-off, start mode, boot screen, buzzer, view, resistor colour code (off by default), Wi-Fi, BLE, **Files (SS)** gallery, **Games**, System Info). Deleting a screenshot or ROM always asks `YES / NO` (default `NO`). |
+| `AUTO` (long press) | Opens Settings (language, 9 colour-swatch themes, 2 fonts, brightness, auto-off, start mode, boot screen, buzzer, view, resistor colour code (off by default), Wi-Fi, BLE, **Files (SS)** gallery, **Games**, System Info). Deleting a screenshot or ROM always asks `YES / NO` (default `NO`). |
 | `AUTO + POWER` | Enters USB-C **`BOOT`** mass-storage bootloader (copy `app.bin` to flash). |
 | `Settings → Games` | Opens the **Games** list (measurement is paused while playing): built-in **VOLT-DOOM: HIGH VOLTAGE** (procedural 3D raycaster + 1-bit PWM synth), a built-in homebrew **NES demo**, and your own **NES** ROMs (NROM / Mapper 0, ≤ 44 KB, 1-bit APU audio, Sprite-0 HUD split, wireless Android/Xbox/PS gamepad support). |
 | USB-C (while on) | Charging screen mutes ASIC NCV buzzer and mounts the **`OPEN-DMT99`** FAT16 drive on PC to view/delete `SHOT_XXX.BMP` screenshots or drag-and-drop your own legal/homebrew `.nes` ROMs. |
@@ -77,22 +77,21 @@ If you add an internal **ESP32-C3 SuperMini** for BLE/Wi-Fi, connect only 4 wire
 
 | DMT-99 SWD Pad | CH32V303 Pin | ESP32-C3 SuperMini | Role |
 |---|---|---|---|
-| Square pad | `3V3` | `3V3` | Power |
-| Buzzer-side round pad | `GND` | `GND` | Ground |
-| `SWDIO` | `PA13` | `GPIO0` | DMT-99 RX / RVSWD SWDIO |
-| `SWCLK` | `PA14` | `GPIO1` | DMT-99 TX / RVSWD SWCLK |
+| Square pad (bottom) | `GND` | `GND` | Ground |
+| Middle pads (2 and 3) | `PA13` / `PA14` | `GPIO0` / `GPIO1` | Data: SWDIO / SWCLK. Exact order of these two not verified; the RVSWD flasher auto-detects it, and if no telemetry appears, swap the two wires. |
+| Top pad (4) | `3V3` | `3V3` | Power |
 
-**Pad order (as seen on the board, top → bottom along the right edge, next to the buzzer):**
+**Pad order (the 4 pads next to the buzzer, listed top → bottom):**
 
 ```
  [ SWD header, 4 pads ]            ESP32-C3 SuperMini
-  1  square pad  (3V3)   ───────── 3V3
-  2  round pad   (GND)   ───────── GND      (buzzer side)
-  3  SWDIO  (PA13)       ───────── GPIO0
-  4  SWCLK  (PA14)       ───────── GPIO1
+  top      pad 4  (3V3)   ───────── 3V3
+           pad 3  (data)  ───────── GPIO0 or GPIO1
+           pad 2  (data)  ───────── GPIO1 or GPIO0
+  bottom   pad 1  square (GND) ──── GND
 ```
 
-> Double-check pad 1 (square) and GND with a multimeter before powering. A swapped `3V3`/`GND` will destroy the ESP32-C3.
+> The square pad is **GND**. Double-check `GND` and `3V3` with a multimeter before powering; a swapped `3V3`/`GND` will destroy the ESP32-C3.
 
 > Wi-Fi credentials do **not** need to be hardcoded at build time. Flash the ESP32-C3, connect over BLE (`Open-DMT99`, GATT service `d9900001-0000-1000-8000-00805f9b34fb`), and configure Wi-Fi from the Android app's **Device** tab (saved to ESP32 Flash).
 

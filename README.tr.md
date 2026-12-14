@@ -48,7 +48,7 @@ DMT-99'un donanımı sağlam (CH32V303RCT6 RISC-V 144 MHz, 320×240 paralel LCD,
 | `POWER` | Normal multimetre açılışı: Otomatik, V DC/AC, mA/A DC/AC, Ω, Süreklilik, Diyot, Kapasite, Hz/Doluluk, °C, NCV, Canlı uç. |
 | `HOLD` (kısa / uzun) | Kısa basış `Kapalı → HOLD → Oto-Tut (Auto-HOLD) → Kapalı` döngüsü; uzun basış `REL` (bağıl ölçüm) açar/kapatır. |
 | `NCV` (uzun bas) | Ekrandaki 320×240 görüntüyü dahili 8 MiB Flash'a `.BMP` olarak kaydeder (beyaz çerçeve flaşı + onay bipi). |
-| `AUTO` (uzun bas) | Ayarlar menüsünü açar (dil, renk kutulu 8 tema, 2 yazı tipi, parlaklık, oto-kapanma, açılış modu, açılış ekranı, bip sesi, görünüm, direnç rengi (varsayılan kapalı), Wi-Fi, BLE, **Dosyalar (SS)** galerisi, **Oyunlar**, Sistem bilgisi). Ekran görüntüsü veya ROM silerken her zaman `EVET / HAYIR` sorulur (varsayılan `HAYIR`). |
+| `AUTO` (uzun bas) | Ayarlar menüsünü açar (dil, renk kutulu 9 tema, 2 yazı tipi, parlaklık, oto-kapanma, açılış modu, açılış ekranı, bip sesi, görünüm, direnç rengi (varsayılan kapalı), Wi-Fi, BLE, **Dosyalar (SS)** galerisi, **Oyunlar**, Sistem bilgisi). Ekran görüntüsü veya ROM silerken her zaman `EVET / HAYIR` sorulur (varsayılan `HAYIR`). |
 | `AUTO + POWER` | USB-C **`BOOT`** güncelleme diskini açar (`app.bin` kopyalayıp anında güncelleme). |
 | `Ayarlar → Oyunlar` | **Oyunlar** listesini açar (oyun sırasında ölçüm durur): yerleşik **VOLT-DOOM: HIGH VOLTAGE** (prosedürel 3D raycaster + 1-bit PWM synth), yerleşik homebrew **NES demosu** ve kendi **NES** ROM'ların (NROM / Mapper 0, ≤ 44 KB, 1-bit APU ses, Sprite-0 HUD split, kablosuz Android/Xbox/PS gamepad desteği). |
 | USB-C (açıkken tak) | Şarj ekranına geçer, ASIC NCV sesini susturur ve PC'de **`OPEN-DMT99`** FAT16 diskini açar (`SHOT_XXX.BMP` görüntüleme/silme veya kendi yasal/homebrew `.nes` ROM'larını sürükle-bırak). |
@@ -77,22 +77,21 @@ BLE/Wi-Fi için dahili bir **ESP32-C3 SuperMini** eklemek isterseniz DMT-99 üze
 
 | DMT-99 SWD Pedi | CH32V303 Pini | ESP32-C3 SuperMini | Görevi |
 |---|---|---|---|
-| Kare ped | `3V3` | `3V3` | Besleme |
-| Buzzer tarafı yuvarlak ped | `GND` | `GND` | Toprak |
-| `SWDIO` | `PA13` | `GPIO0` | DMT-99 RX / RVSWD SWDIO |
-| `SWCLK` | `PA14` | `GPIO1` | DMT-99 TX / RVSWD SWCLK |
+| Kare ped (en alt) | `GND` | `GND` | Toprak |
+| Ortadaki ped'ler (2 ve 3) | `PA13` / `PA14` | `GPIO0` / `GPIO1` | Veri: SWDIO / SWCLK. Bu ikisinin sırası doğrulanmadı; RVSWD yükleyici yönü otomatik algılar, telemetri gelmezse iki teli değiştirin. |
+| En üst ped (4) | `3V3` | `3V3` | Besleme |
 
-**Pad sırası (kart üzerinde, sağ kenarda buzzer'ın yanında, yukarıdan aşağıya):**
+**Pad sırası (buzzer'ın yanındaki 4 pad, yukarıdan aşağıya):**
 
 ```
  [ SWD başlığı, 4 pad ]            ESP32-C3 SuperMini
-  1  kare pad    (3V3)   ───────── 3V3
-  2  yuvarlak pad (GND)  ───────── GND      (buzzer tarafı)
-  3  SWDIO  (PA13)       ───────── GPIO0
-  4  SWCLK  (PA14)       ───────── GPIO1
+  üst      pad 4  (3V3)   ───────── 3V3
+           pad 3  (veri)  ───────── GPIO0 veya GPIO1
+           pad 2  (veri)  ───────── GPIO1 veya GPIO0
+  alt      pad 1  kare (GND) ────── GND
 ```
 
-> Güç vermeden önce 1. pad (kare) ve GND'yi multimetreyle doğrulayın. `3V3`/`GND` ters bağlanırsa ESP32-C3 yanar.
+> Kare pad **GND**'dir. Güç vermeden önce `GND` ve `3V3`'ü multimetreyle doğrulayın; `3V3`/`GND` ters bağlanırsa ESP32-C3 yanar.
 
 > Wi-Fi bilgilerini derleme sırasında koda yazmak **gerekmez**. ESP32-C3'ü yükleyip Android uygulamasından BLE ile (`Open-DMT99`, GATT servisi `d9900001-0000-1000-8000-00805f9b34fb`) bağlanın ve **CİHAZ** sekmesinden Wi-Fi SSID/şifresini ESP32 Flash'ına kaydedin.
 

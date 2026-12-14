@@ -65,7 +65,7 @@ void scr_menu(const dc_t *d) {
         }
         gfx_text(d->b, &d->f->m, 14, top + 16, S(lab[i]), T->fg, bg);
         if (i == MI_THEME) {
-            // Tema satırı: yazı yerine 8 renkli kutu (aktif tema çerçeveli ve büyük)
+            // Tema satırı: yazı yerine 9 renkli kutu (aktif tema çerçeveli ve büyük)
             static const uint16_t sw[THEME_N] = {
                 0x2297u, // Lacivert (#2050b8)
                 0xFFFEu, // Kağıt (#f8f8f0)
@@ -75,9 +75,10 @@ void scr_menu(const dc_t *d) {
                 0xF9C9u, // Kırmızı (#ff3848)
                 0xC31Fu, // Mor (#c060ff)
                 0xFE85u, // Amber Sarı (#ffd028)
+                0x7ED6u, // Nane (#7fdbb0)
             };
             for (int ti = 0; ti < THEME_N; ti++) {
-                int sx = 162 + ti * 18;
+                int sx = 162 + ti * 16;
                 bool active = (ti == d->u->set.theme);
                 if (active) {
                     gfx_rect(d->b, sx - 2, top + 2, 16, 18, T->fg);

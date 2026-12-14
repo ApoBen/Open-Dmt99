@@ -12,7 +12,7 @@ static void bad(const settings_t *s) {
 int main(void) {
     settings_t s, o; uint8_t b[SETTINGS_SIZE];
     settings_default(&s); assert(!memcmp(&s, &def, sizeof s));
-    settings_t v = {1, 7, 1, 100, 30, 0, 0, 13, 2, 2, 0, 1, 1};
+    settings_t v = {1, 8, 1, 100, 30, 0, 0, 13, 2, 2, 0, 1, 1};
     settings_pack(&v, b); assert(settings_unpack(&o, b) && !memcmp(&o, &v, sizeof v));
     for (int i = 0; i < SETTINGS_SIZE * 8; i++) { // her tek bit bozulması yakalanır
         b[i / 8] ^= 1 << i % 8; assert(!settings_unpack(&o, b) && !memcmp(&o, &def, sizeof o)); b[i / 8] ^= 1 << i % 8;
@@ -20,7 +20,7 @@ int main(void) {
     memset(b, 0xFF, sizeof b); assert(!settings_unpack(&o, b)); // silinmiş flash
     memset(b, 0, sizeof b); assert(!settings_unpack(&o, b));
     s = v; s.lang = 2; bad(&s);
-    s = v; s.theme = 8; bad(&s);
+    s = v; s.theme = 9; bad(&s);
     s = v; s.font = 2; bad(&s);
     s = v; s.brightness = 0; bad(&s);
     s = v; s.brightness = 75; bad(&s);
