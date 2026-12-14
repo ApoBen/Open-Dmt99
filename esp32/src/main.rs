@@ -24,6 +24,7 @@ use esp_hal::{
     system::software_reset,
     time::{Duration, Instant},
     timer::timg::TimerGroup,
+    tsens::TemperatureSensor,
     uart::{Config as UartConfig, Uart},
 };
 use esp_println::println;
@@ -48,7 +49,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.6.1";
+const FW_VER: &str = "0.6.2";
 
 const INDEX_HTML: &str = r#"<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open-DMT99</title><style>
 body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.4 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}
@@ -477,6 +478,7 @@ async fn main(spawner: Spawner) {
     let peripherals = esp_hal::init(config);
 
     let mut led = Output::new(peripherals.GPIO8, Level::High, OutputConfig::default());
+    let tsens = TemperatureSensor::new(peripherals.TSENS, Default::default()).ok();
 
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 64 * 1024);
     esp_alloc::heap_allocator!(size: 64 * 1024);
@@ -527,7 +529,7 @@ async fn main(spawner: Spawner) {
             .with_password(String::from(WIFI_PASS)),
     );
     wifi_ctrl.set_config(&client_cfg).expect("set_config");
-    let _ = wifi_ctrl.set_power_saving(esp_radio::wifi::PowerSaveMode::Minimum);
+    let _ = wifi_ctrl.set_power_saving(esp_radio::wifi::PowerSaveMode::Maximum);
     wifi_ctrl.start().expect("wifi::start");
 
     unsafe {
@@ -948,6 +950,10 @@ async fn main(spawner: Spawner) {
                 ReqKind::Status => {
                     let mut resp = String::new();
                     let up = Instant::now().duration_since_epoch().as_secs();
+                    let temp_c = tsens
+                        .as_ref()
+                        .map(|t| t.get_temperature().to_celsius() as i32)
+                        .unwrap_or(-99);
                     let mut stg = [0u8; 4];
                     let _ = flash.read(DMT_STAGE_OFF, &mut stg);
                     let mut hx = String::new();
@@ -956,7 +962,7 @@ async fn main(spawner: Spawner) {
                     }
                     let _ = write!(
                         resp,
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{{\"device\":\"open-dmt99-esp32\",\"ver\":\"{FW_VER}\",\"slot\":\"{active_slot}\",\"ip\":\"{}.{}.{}.{}\",\"uptime_s\":{up},\"dmt_rx\":{},\"raw_rx\":{},\"wifi_en\":{},\"ble_en\":{},\"stage0\":\"{:02x}{:02x}{:02x}{:02x}\",\"rx_hex\":\"{hx}\"}}\n",
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{{\"device\":\"open-dmt99-esp32\",\"ver\":\"{FW_VER}\",\"slot\":\"{active_slot}\",\"ip\":\"{}.{}.{}.{}\",\"uptime_s\":{up},\"temp_c\":{temp_c},\"dmt_rx\":{},\"raw_rx\":{},\"wifi_en\":{},\"ble_en\":{},\"stage0\":\"{:02x}{:02x}{:02x}{:02x}\",\"rx_hex\":\"{hx}\"}}\n",
                         ip_addr.octets()[0],
                         ip_addr.octets()[1],
                         ip_addr.octets()[2],
@@ -1049,6 +1055,6 @@ async fn main(spawner: Spawner) {
         if sock.state() == tcp::State::CloseWait {
             sock.close();
         }
-        embassy_time::Timer::after_millis(2).await;
+        embassy_time::Timer::after_millis(if wifi_active { 8 } else { 40 }).await;
     }
 }
