@@ -23,6 +23,7 @@
 
 static uint32_t t_last_tx;
 static bool link_ready;
+static uint8_t remote_pad;
 
 static __attribute__((always_inline)) inline uint32_t stk_now(void) { return *(volatile uint32_t *)STK_CNTL; }
 
@@ -256,4 +257,19 @@ bool link_poll(const ui_t *u, uint32_t now_ms, uint16_t *band_px, link_cmd_t *ou
 
     ota_run_ram(sz);
     return false;
+}
+
+void link_reset_pad(void) { remote_pad = 0; }
+
+uint8_t link_poll_pad(void) {
+    if (!link_ready) return 0;
+    // PA13 idle HIGH ise 0 µs bloklamadan son pad durumunu dön
+    if (*(volatile uint32_t *)(PA + INDR) & (1u << 13)) return remote_pad;
+    uint8_t h = 0, p = 0, inv = 0;
+    if (rx_byte_inline(&h, 18000u) && h == 0xA5u &&
+        rx_byte_inline(&p, 18000u) &&
+        rx_byte_inline(&inv, 18000u) && (uint8_t)(p ^ inv) == 0xFFu) {
+        remote_pad = p;
+    }
+    return remote_pad;
 }

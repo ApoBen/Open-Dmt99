@@ -4,6 +4,7 @@
 
 #include "voltdoom.h"
 #include "../hw/hw.h"
+#include "../hw/link.h"
 #include "../hw/sys.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -149,6 +150,7 @@ void voltdoom_run(uint16_t *band_px, bool sound_on) {
     beep_freq(0);
     while (keys_raw() & (K_POWER | K_HOLD | K_AUTO)) { sys_feed(); }
 
+    link_reset_pad();
     uint32_t last_ms = now_ms(), frame = 0;
     for (;;) {
         sys_feed();
@@ -157,8 +159,16 @@ void voltdoom_run(uint16_t *band_px, bool sound_on) {
 
         uint32_t now = now_ms();
         uint32_t dt = now - last_ms;
-        if (dt < 28u) continue;
+        if (dt < 28u) { link_poll_pad(); continue; }
         last_ms = now;
+
+        // Kablosuz BLE/LAN Gamepad (Android sanal/fiziksel kol) birleştirme
+        uint8_t rpad = link_poll_pad();
+        if (rpad & (1u << 4)) raw |= K_HOLD;
+        if (rpad & (1u << 5)) raw |= K_NCV;
+        if (rpad & (1u << 6)) raw |= K_A;
+        if (rpad & (1u << 7)) raw |= K_V;
+        if (rpad & ((1u << 0) | (1u << 1) | (1u << 3))) raw |= K_AUTO;
 
         // 1. Ses motoru (1-bit PWM synth)
         if (sound_on) {

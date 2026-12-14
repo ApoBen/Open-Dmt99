@@ -8,6 +8,9 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -17,6 +20,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -74,6 +81,65 @@ private val InkMuted = Color(0xFF6B7785)
 private val InkDim = Color(0xFF3A4451)
 
 class MainActivity : ComponentActivity() {
+    private val physPadMask = mutableIntStateOf(0)
+    private var physAxisMask = 0
+    private var physBtnMask = 0
+
+    private fun keyCodeToBit(keyCode: Int): Int = when (keyCode) {
+        KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_R2 -> 1 shl 0
+        KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X -> 1 shl 1
+        KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_L1 -> 1 shl 2
+        KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_Y -> 1 shl 3
+        KeyEvent.KEYCODE_DPAD_UP -> 1 shl 4
+        KeyEvent.KEYCODE_DPAD_DOWN -> 1 shl 5
+        KeyEvent.KEYCODE_DPAD_LEFT -> 1 shl 6
+        KeyEvent.KEYCODE_DPAD_RIGHT -> 1 shl 7
+        else -> 0
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val bit = keyCodeToBit(keyCode)
+        if (bit != 0 && ((event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                (event.source and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD ||
+                (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)
+        ) {
+            physBtnMask = physBtnMask or bit
+            physPadMask.intValue = physBtnMask or physAxisMask
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val bit = keyCodeToBit(keyCode)
+        if (bit != 0) {
+            physBtnMask = physBtnMask and bit.inv()
+            physPadMask.intValue = physBtnMask or physAxisMask
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if ((event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+            event.action == MotionEvent.ACTION_MOVE
+        ) {
+            val x = event.getAxisValue(MotionEvent.AXIS_X).let { if (kotlin.math.abs(it) > 0.35f) it else event.getAxisValue(MotionEvent.AXIS_HAT_X) }
+            val y = event.getAxisValue(MotionEvent.AXIS_Y).let { if (kotlin.math.abs(it) > 0.35f) it else event.getAxisValue(MotionEvent.AXIS_HAT_Y) }
+            var am = 0
+            if (y < -0.4f) am = am or (1 shl 4)
+            if (y > 0.4f) am = am or (1 shl 5)
+            if (x < -0.4f) am = am or (1 shl 6)
+            if (x > 0.4f) am = am or (1 shl 7)
+            if (am != physAxisMask) {
+                physAxisMask = am
+                physPadMask.intValue = physBtnMask or physAxisMask
+            }
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -86,14 +152,14 @@ class MainActivity : ComponentActivity() {
                     onSurface = InkMain
                 )
             ) {
-                OpenDmt99App()
+                OpenDmt99App(physPadMask = physPadMask.intValue)
             }
         }
     }
 }
 
 @Composable
-fun OpenDmt99App() {
+fun OpenDmt99App(physPadMask: Int = 0) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val wifi = remember { WifiClient() }
@@ -363,7 +429,19 @@ fun OpenDmt99App() {
                         context.startActivity(Intent.createChooser(intent, "CSV Dışa Aktar"))
                     }
                 )
-                3 -> DeviceOtaTab(
+                3 -> GamepadTab(
+                    useBle = useBle,
+                    connected = connected,
+                    physMask = physPadMask,
+                    onPadChange = { mask ->
+                        if (useBle) {
+                            bleClient.sendPad(mask)
+                        } else {
+                            scope.launch { wifi.sendPad(wifiIp.trim(), mask) }
+                        }
+                    }
+                )
+                4 -> DeviceOtaTab(
                     reading = reading,
                     useBle = useBle,
                     wifiIp = wifiIp,
@@ -424,7 +502,7 @@ fun OpenDmt99App() {
                 .height(58.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val labels = listOf("ÖLÇÜM", "EKRAN", "KAYIT", "CİHAZ")
+            val labels = listOf("ÖLÇÜM", "EKRAN", "KAYIT", "KONSOL", "CİHAZ")
             labels.forEachIndexed { idx, label ->
                 val active = tab == idx
                 Column(
@@ -532,7 +610,14 @@ private fun TabVectorIcon(index: Int, color: Color) {
                     drawLine(color, Offset(1f, y), Offset(w - 1f, y), sw, StrokeCap.Round)
                 }
             }
-            3 -> { // Cihaz / Port bağlantısı
+            3 -> { // Gamepad / Konsol
+                drawRoundRect(color, Offset(1f, h * 0.22f), Size(w - 2f, h * 0.56f), CornerRadius(4f, 4f), style = Stroke(sw))
+                drawLine(color, Offset(w * 0.28f, h * 0.38f), Offset(w * 0.28f, h * 0.62f), sw)
+                drawLine(color, Offset(w * 0.16f, h * 0.50f), Offset(w * 0.40f, h * 0.50f), sw)
+                drawCircle(color, radius = 1.6.dp.toPx(), center = Offset(w * 0.68f, h * 0.45f))
+                drawCircle(color, radius = 1.6.dp.toPx(), center = Offset(w * 0.78f, h * 0.56f))
+            }
+            4 -> { // Cihaz / Port bağlantısı
                 drawRect(color, Offset(w * 0.2f, h * 0.2f), Size(w * 0.6f, h * 0.6f), style = Stroke(sw))
                 drawLine(color, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h * 0.2f), sw)
                 drawLine(color, Offset(w * 0.5f, h * 0.8f), Offset(w * 0.5f, h), sw)
@@ -1383,5 +1468,178 @@ private fun StepPill(symbol: String, onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Text(symbol, color = InkMain, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+    }
+}
+
+@Composable
+private fun GamepadTab(
+    useBle: Boolean,
+    connected: Boolean,
+    physMask: Int,
+    onPadChange: (Int) -> Unit
+) {
+    var virtMask by remember { mutableIntStateOf(0) }
+    val combined = virtMask or physMask
+
+    LaunchedEffect(combined) {
+        onPadChange(combined)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onPadChange(0) }
+    }
+
+    fun setBit(bit: Int, down: Boolean) {
+        virtMask = if (down) (virtMask or bit) else (virtMask and bit.inv())
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Üst durum bandı
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(PanelBg)
+                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "KABLOSUZ GAMEPAD (${if (useBle) "BLE" else "LAN"})",
+                    color = CyanTrace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    if (connected) "AKTİF" else "BAĞLI DEĞİL",
+                    color = if (connected) SignalGreen else FaultRed,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            Text(
+                "DMT-99'u V + POWER ile Konsol modunda açın. Telefona bağlı Xbox / PS / USB kol da otomatik çalışır.",
+                color = InkMuted,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace
+            )
+            KeyValRow("AKTİF BİT MASKESİ", "0x" + combined.toString(16).uppercase(Locale.US).padStart(2, '0'))
+        }
+
+        // Orta alan: Sanal D-PAD + A/B butonları
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(DisplayBg)
+                .border(1.dp, HairlineHi, RoundedCornerShape(8.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // D-PAD (3x3 ızgara)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PadHoldButton("▲", (combined and (1 shl 4)) != 0, CyanTrace, 56.dp, 52.dp) { setBit(1 shl 4, it) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PadHoldButton("◄", (combined and (1 shl 6)) != 0, CyanTrace, 56.dp, 52.dp) { setBit(1 shl 6, it) }
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp, 52.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(PanelBg)
+                                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+                        )
+                        PadHoldButton("►", (combined and (1 shl 7)) != 0, CyanTrace, 56.dp, 52.dp) { setBit(1 shl 7, it) }
+                    }
+                    PadHoldButton("▼", (combined and (1 shl 5)) != 0, CyanTrace, 56.dp, 52.dp) { setBit(1 shl 5, it) }
+                }
+
+                // Sağ aksiyon butonları (B & A / ATEŞ)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    PadHoldButton("A / ATEŞ", (combined and (1 shl 0)) != 0, SignalGreen, 118.dp, 64.dp) { setBit(1 shl 0, it) }
+                    PadHoldButton("B", (combined and (1 shl 1)) != 0, AmberHold, 118.dp, 58.dp) { setBit(1 shl 1, it) }
+                }
+            }
+
+            // Alt SELECT & START tuşları
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(Modifier.weight(1f)) {
+                    PadHoldButton("SELECT", (combined and (1 shl 2)) != 0, InkMuted, 160.dp, 46.dp, fillWidth = true) { setBit(1 shl 2, it) }
+                }
+                Box(Modifier.weight(1f)) {
+                    PadHoldButton("START", (combined and (1 shl 3)) != 0, CyanTrace, 160.dp, 46.dp, fillWidth = true) { setBit(1 shl 3, it) }
+                }
+            }
+        }
+
+        // Alt not: VOLT-DOOM & NES eşleşmesi
+        Text(
+            "NES: D-PAD + A / B / START / SELECT   ·   VOLT-DOOM: D-PAD + ATEŞ",
+            color = InkDim,
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
+    }
+}
+
+@Composable
+private fun PadHoldButton(
+    label: String,
+    pressed: Boolean,
+    accent: Color,
+    width: androidx.compose.ui.unit.Dp,
+    height: androidx.compose.ui.unit.Dp,
+    fillWidth: Boolean = false,
+    onPressChanged: (Boolean) -> Unit
+) {
+    val mod = (if (fillWidth) Modifier.fillMaxWidth().height(height) else Modifier.size(width, height))
+        .clip(RoundedCornerShape(8.dp))
+        .background(if (pressed) accent.copy(alpha = 0.28f) else PanelBg)
+        .border(if (pressed) 2.dp else 1.dp, if (pressed) accent else HairlineHi, RoundedCornerShape(8.dp))
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                onPressChanged(true)
+                try {
+                    waitForUpOrCancellation()
+                } finally {
+                    onPressChanged(false)
+                }
+            }
+        }
+    Box(modifier = mod, contentAlignment = Alignment.Center) {
+        Text(
+            label,
+            color = if (pressed) accent else InkMain,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }

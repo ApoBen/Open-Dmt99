@@ -52,6 +52,10 @@ class WifiClient {
         runCatching { httpGet("http://$ip/ctrl?k=$key&v=$value", 2500) }
     }
 
+    suspend fun sendPad(ip: String, mask: Int): Result<String> = withContext(Dispatchers.IO) {
+        runCatching { httpGet("http://$ip/pad?m=${mask and 0xFF}", 1500) }
+    }
+
     data class ScreenResult(val bitmap: Bitmap, val bytes: Int, val elapsedMs: Long, val format: String)
 
     suspend fun fetchScreenshot(ip: String): Result<ScreenResult> = withContext(Dispatchers.IO) {
@@ -256,6 +260,9 @@ class BleClient(
 
     fun sendCtrl(key: Int, value: Int): Boolean =
         writeCommand(byteArrayOf(0x01, key.toByte(), value.toByte()))
+
+    fun sendPad(mask: Int): Boolean =
+        writeCommand(byteArrayOf(0x03, (mask and 0xFF).toByte()))
 
     fun provisionWifi(ssid: String, pass: String): Boolean {
         val sb = ssid.toByteArray(Charsets.UTF_8).take(32).toByteArray()

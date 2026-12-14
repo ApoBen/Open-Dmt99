@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "gallery.h"
 #include "hw.h"
+#include "link.h"
 #include "sys.h"
 #include "w25q.h"
 #include "../game/nes.h"
@@ -128,17 +129,18 @@ static void run_nes_emulator(uint16_t *band_px, const uint8_t *rom, uint32_t len
         lcd_rect(0, y, LCD_W, BAND_H, band_px, LCD_W);
         sys_feed();
     }
+    link_reset_pad();
     uint32_t next_frame = now_ms();
     uint32_t fcnt = 0;
     for (;;) {
         uint32_t now = now_ms();
-        if ((int32_t)(now - next_frame) < 0) { sys_feed(); continue; }
+        if ((int32_t)(now - next_frame) < 0) { link_poll_pad(); sys_feed(); continue; }
         next_frame = now + 16u;
 
         uint8_t raw = keys_raw();
         if (raw & GK_POWER) break;
 
-        uint8_t pad = 0;
+        uint8_t pad = link_poll_pad();
         if ((raw & GK_HOLD) && (raw & GK_NCV)) {
             pad |= NES_BTN_START; // HOLD + NCV = kolay START
         } else if (raw & GK_AUTO) {

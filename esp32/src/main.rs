@@ -49,7 +49,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.7.1";
+const FW_VER: &str = "0.7.2";
 const WIFI_CFG_OFF: u32 = 0x009000; // NVS partition sector for BLE-provisioned Wi-Fi credentials
 
 fn load_wifi_cfg(flash: &mut FlashStorage<'_>) -> (String, String) {
@@ -669,9 +669,13 @@ async fn main(spawner: Spawner) {
             }
         }
 
-        // BLE Write karakteristiğinden gelen komutları (0x01: Uzaktan kontrol, 0x02: Wi-Fi kurulumu) işle
+        // BLE Write karakteristiğinden gelen komutları (0x01: Kontrol, 0x02: Wi-Fi, 0x03: Gamepad) işle
         if let Some((cbuf, clen)) = ble::take_ble_command() {
-            if clen >= 3 && cbuf[0] == 0x01 {
+            if clen >= 2 && cbuf[0] == 0x03 {
+                let pm = cbuf[1];
+                let _ = uart.write(&[0xA5u8, pm, !pm]);
+                let _ = uart.flush();
+            } else if clen >= 3 && cbuf[0] == 0x01 {
                 pending_ctrl = Some((cbuf[1], cbuf[2], 6));
             } else if clen >= 3 && cbuf[0] == 0x02 {
                 let sl = (cbuf[1] as usize).min(32);
@@ -916,6 +920,14 @@ async fn main(spawner: Spawner) {
                                 } else {
                                     req = ReqKind::NotFound;
                                 }
+                            } else {
+                                req = ReqKind::NotFound;
+                            }
+                        } else if hdr.starts_with(b"GET /pad?") {
+                            if let Some(m) = parse_u8_param(hdr, b"m=") {
+                                let _ = uart.write(&[0xA5u8, m, !m]);
+                                let _ = uart.flush();
+                                req = ReqKind::CtrlOk;
                             } else {
                                 req = ReqKind::NotFound;
                             }
