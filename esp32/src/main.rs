@@ -49,7 +49,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 const WIFI_SSID: &str = env!("DMT99_WIFI_SSID");
 const WIFI_PASS: &str = env!("DMT99_WIFI_PASS");
-const FW_VER: &str = "0.7.2";
+const FW_VER: &str = "0.7.3";
 const WIFI_CFG_OFF: u32 = 0x009000; // NVS partition sector for BLE-provisioned Wi-Fi credentials
 
 fn load_wifi_cfg(flash: &mut FlashStorage<'_>) -> (String, String) {
@@ -660,6 +660,8 @@ async fn main(spawner: Spawner) {
     let mut raw_pos: usize = 0;
     let mut seen_radio_cfg = false;
     let mut pending_ctrl: Option<(u8, u8, u8)> = None;
+    let mut latest_pad: u8 = 0;
+    let mut last_pad_req: Option<Instant> = None;
 
     loop {
         if let Some(t) = reboot_at {
@@ -672,9 +674,7 @@ async fn main(spawner: Spawner) {
         // BLE Write karakteristiğinden gelen komutları (0x01: Kontrol, 0x02: Wi-Fi, 0x03: Gamepad) işle
         if let Some((cbuf, clen)) = ble::take_ble_command() {
             if clen >= 2 && cbuf[0] == 0x03 {
-                let pm = cbuf[1];
-                let _ = uart.write(&[0xA5u8, pm, !pm]);
-                let _ = uart.flush();
+                latest_pad = cbuf[1];
             } else if clen >= 3 && cbuf[0] == 0x01 {
                 pending_ctrl = Some((cbuf[1], cbuf[2], 6));
             } else if clen >= 3 && cbuf[0] == 0x02 {
@@ -717,6 +717,13 @@ async fn main(spawner: Spawner) {
             for &ch in &ub[..n] {
                 raw_ring[raw_pos] = ch;
                 raw_pos = (raw_pos + 1) % 12;
+                if u_len == 0 && ch == 0xA6 {
+                    // Konsol modu senkron gamepad sorgusu: anında [0xA5, latest_pad, !latest_pad] cevapla!
+                    let _ = uart.write(&[0xA5u8, latest_pad, !latest_pad]);
+                    let _ = uart.flush();
+                    last_pad_req = Some(Instant::now());
+                    continue;
+                }
                 if u_len == 0 && ch != 0xD9 {
                     continue;
                 }
@@ -925,8 +932,7 @@ async fn main(spawner: Spawner) {
                             }
                         } else if hdr.starts_with(b"GET /pad?") {
                             if let Some(m) = parse_u8_param(hdr, b"m=") {
-                                let _ = uart.write(&[0xA5u8, m, !m]);
-                                let _ = uart.flush();
+                                latest_pad = m;
                                 req = ReqKind::CtrlOk;
                             } else {
                                 req = ReqKind::NotFound;
@@ -1258,7 +1264,8 @@ async fn main(spawner: Spawner) {
             sock.close();
         }
         let busy_tx = matches!(req, ReqKind::Screenshot { .. } | ReqKind::ScreenshotRle { .. });
-        let wait_ms = if busy_tx { 1 } else if wifi_active { 8 } else { 40 };
+        let pad_active = last_pad_req.map(|t| t.elapsed() < Duration::from_secs(5)).unwrap_or(false);
+        let wait_ms = if busy_tx || pad_active { 1 } else if wifi_active { 8 } else { 40 };
         embassy_time::Timer::after_millis(wait_ms).await;
     }
 }

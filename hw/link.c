@@ -259,16 +259,21 @@ bool link_poll(const ui_t *u, uint32_t now_ms, uint16_t *band_px, link_cmd_t *ou
     return false;
 }
 
-void link_reset_pad(void) { remote_pad = 0; }
+static uint32_t t_last_pad;
+
+void link_reset_pad(void) { remote_pad = 0; t_last_pad = 0; }
 
 uint8_t link_poll_pad(void) {
     if (!link_ready) return 0;
-    // PA13 idle HIGH ise 0 µs bloklamadan son pad durumunu dön
-    if (*(volatile uint32_t *)(PA + INDR) & (1u << 13)) return remote_pad;
+    uint32_t now = now_ms();
+    if (now - t_last_pad < 25u) return remote_pad; // ~40 Hz senkron sorgu
+    t_last_pad = now;
+    // ESP32'den anlık gamepad durumunu iste (0xA6) ve 3 ms içinde [0xA5, pad, ~pad] cevabını al
+    tx_byte_inline(0xA6u);
     uint8_t h = 0, p = 0, inv = 0;
-    if (rx_byte_inline(&h, 18000u) && h == 0xA5u &&
-        rx_byte_inline(&p, 18000u) &&
-        rx_byte_inline(&inv, 18000u) && (uint8_t)(p ^ inv) == 0xFFu) {
+    if (rx_byte_inline(&h, 54000u) && h == 0xA5u &&
+        rx_byte_inline(&p, 36000u) &&
+        rx_byte_inline(&inv, 36000u) && (uint8_t)(p ^ inv) == 0xFFu) {
         remote_pad = p;
     }
     return remote_pad;
