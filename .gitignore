@@ -1,6 +1,8 @@
 *.BIN
 *.bin
 *.zip
+*.nes
+*.NES
 yedek/
 build/
 .orch/

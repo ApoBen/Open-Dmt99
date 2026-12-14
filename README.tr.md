@@ -3,17 +3,17 @@
 <h1 align="center">Open-DMT99</h1>
 
 <p align="center">
-  FNIRSI DMT-99 multimetre için sıfırdan yazılan açık kaynaklı cihaz yazılımı.<br>
-  Sade arayüz · Türkçe ve İngilizce · dört tema · iki özgün yazı tipi
+  FNIRSI DMT-99 multimetre için sıfırdan yazılan açık kaynaklı cihaz yazılımı, ESP32-C3 kablosuz modülü ve Android uygulaması.<br>
+  Sade dijital arayüz · Türkçe ve İngilizce · BLE + Wi-Fi · USB-C disk ve bootloader · Retro Konsol
 </p>
 
 <p align="center">
-  <img alt="Sürüm" src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.2.4%20alfan%C4%B1n%20alfas%C4%B1-orange?style=flat-square">
+  <img alt="Sürüm" src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.8.3-1f6feb?style=flat-square">
   <img alt="Lisans" src="https://img.shields.io/badge/lisans-GPL--3.0--or--later-blue?style=flat-square">
   <img alt="Cihaz" src="https://img.shields.io/badge/cihaz-FNIRSI%20DMT--99-1f6feb?style=flat-square">
-  <img alt="İşlemci" src="https://img.shields.io/badge/i%C5%9Flemci-RISC--V-283272?style=flat-square&logo=riscv&logoColor=white">
-  <img alt="Arayüz" src="https://img.shields.io/badge/aray%C3%BCz-T%C3%BCrk%C3%A7e%20%2B%20%C4%B0ngilizce-58c8f8?style=flat-square">
-  <img alt="Dil" src="https://img.shields.io/badge/dil-C11-00599C?style=flat-square&logo=c&logoColor=white">
+  <img alt="İşlemci" src="https://img.shields.io/badge/i%C5%9Flemci-CH32V303%20RISC--V-283272?style=flat-square&logo=riscv&logoColor=white">
+  <img alt="Kablosuz" src="https://img.shields.io/badge/kablosuz-ESP32--C3%20Rust-dea584?style=flat-square">
+  <img alt="Android" src="https://img.shields.io/badge/uygulama-Kotlin%20Compose-3ddc84?style=flat-square">
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
   <br><sub>Cihazdaki yazılımın öykünücüde kaydedilmiş açılışı. Logo, okunabilmesi için burada daha uzun bekler.</sub>
 </p>
 
-> **Sürüm 0.2.4 "Alfanın Alfası":** Deneme sürümü gerçek bir DMT-99'da açılıyor, ölçüm alıyor ve tuşlarla çalışıyor. Ölçümlerin doğruluğu henüz ikinci bir multimetreyle karşılaştırılmadı. **Şebeke geriliminde güvenmeyin, "gerilim yok" göstermesine dayanarak bir iletkene dokunmayın.**
+> **Sürüm 0.8.3:** Gerçek DMT-99 üzerinde kalıcı ayarlar, USB-C bootloader ve FAT16 disk, isteğe bağlı dahili ESP32-C3 (BLE + Wi-Fi) ve yerel Android uygulamasıyla çalışır. **Bu yazılım sertifikalı değildir — şebeke geriliminde güvenmeyin, "gerilim yok" göstermesine dayanarak bir iletkene dokunmayın.**
 
 Belgeler: [Yol haritası](docs/yol-haritasi.md)
 
@@ -29,63 +29,35 @@ Belgeler: [Yol haritası](docs/yol-haritasi.md)
 
 ## Open-DMT99 nedir?
 
-DMT-99'un donanımı sağlam, arayüzü ise karmaşık. Open-DMT99 donanımı koruyup cihazın yazılımını sakin, okunaklı ve profesyonel bir yazılımla değiştirmeyi amaçlıyor.
+DMT-99'un donanımı sağlam (CH32V303RCT6 RISC-V 144 MHz, 320×240 paralel LCD, 8 MiB SPI NOR Flash), arayüzü ise karmaşık. Open-DMT99 donanımı koruyup cihazı sakin, okunaklı, tamamen dijital bir ölçü aleti arayüzüne kavuşturur; USB-C bellek, BLE/Wi-Fi telemetri, uzaktan kontrol ve multimetreden tamamen ayrı bir retro oyun konsolu ekler.
 
-| Bileşen | Şu anki durum |
+| Bileşen | Durum |
 |---|---|
-| Arayüz tasarımı | Tamam: ana ekran, grafik, ayarlar, canlı uç ve şarj ekranları. |
-| Çizim motoru | Bilgisayarda çalışıyor. Tam ekran RAM'e sığmadığı için 24 satırlık bantlarla çiziyor. |
-| Yazı tipleri | `walcf` ve `daecer`, kodla sıfırdan çizildi. |
-| Ekranlar, menü, ayarlar | Çalışıyor. Ayarlar ve son mod henüz kaydedilmiyor, cihaz kapanınca sıfırlanıyor. |
-| Donanım desteği | Ekran, tuşlar, ses, pil ve şarj algılama yazıldı. Yazılım cihazda çalışıyor. |
-| Ölçüm | Otomatik, gerilim, akım, direnç, diyot/süreklilik, kapasite, frekans, sıcaklık, NCV ve canlı uç modları eklendi. Doğruluk karşılaştırması sürüyor. |
+| DMT-99 Yazılımı (`v0.8.3`) | Tamam: ana ekran, grafik, mod listesi, canlı uç, şarj, ayarlar, sistem bilgisi ve cihaz içi ekran görüntüsü galerisi (`27/27` ASan/UBSan testi). |
+| Çizim Motoru | 32 KB RAM'e sığması için 24 satırlık bantlarla ve 20×24 tile fark takibiyle çizer. |
+| Yazı Tipleri | `walcf` ve `daecer`, eşit genişlikli rakamlarla sıfırdan kodla çizildi. |
+| Kalıcı Bellek | Ayarlar ve son mod dahili Flash'ta (`0x0803F000`); 48 adet `.BMP` ekran görüntüsü ve 8 adet `.NES` ROM yuvası karttaki 8 MiB `W25Q64` SPI Flash'ta saklanır. |
+| USB-C Bootloader & Disk | `AUTO + POWER` ile `BOOT` FAT16 diski açılır (`.bin` sürükle-bırak ile 2 sn'de güncelleme); normal USB-C şarjda PC'de `OPEN-DMT99` FAT16 diski açılır. |
+| ESP32-C3 Modülü (`v0.7.3`) | 4 pinli SWD başlığına takılan isteğe bağlı Rust (`no_std` / Embassy / `trouble-host`) modül: BLE GATT (`Open-DMT99`) + Wi-Fi birlikte çalışma, BLE üzerinden Wi-Fi kurulumu (Flash NVS), hızlı RLE ekran görüntüsü, kablosuz OTA / RVSWD yükleyici ve düşük gecikmeli gamepad köprüsü. |
+| Android Uygulaması (`android/`) | Yerel Kotlin + Jetpack Compose dijital ölçü aleti arayüzü (sıfır emoji, analog çubuk yok): BLE öncelikli canlı ölçüm, 0 ms sanal ekran + donanım RLE SS, CSV datalogger, 11 ayarlı canlı uzaktan kontrol, BLE Wi-Fi kurulumu, OTA merkezi ve sanal + fiziksel Xbox/PS gamepad köprüsü. |
 
-## Özellikler
+## Özellikler ve Tuş Kısayolları
 
-| Özellik | Açıklama |
+| Kısayol / Mod | Açıklama |
 |---|---|
-| Ana ekran | Büyük değer; min, ortalama ve maks. Analog çubuk yok. |
-| Grafik | Son 60 saniye. |
-| Temalar | Lacivert, Kağıt, Turuncu ve Yeşil. |
-| Son mod (planlanıyor) | Otomatik mod dahil, en son kullandığınız modda açılır. |
-| Diyot / süreklilik | Tek mod; kısa devrede sürekli ses. |
-| Uzun süren ölçümler | Boş ekran yerine geçen süreyle birlikte "Ölçülüyor" yazar. |
-| Şarj | Ölçüm yerine uyarı ekranı gösterir. |
-| Açılış ekranı | İki hazır tasarım. Kendi `LOGO.jpg` dosyanız planlanıyor. |
+| `POWER` | Normal multimetre açılışı: Otomatik, V DC/AC, mA/A DC/AC, Ω, Süreklilik, Diyot, Kapasite, Hz/Doluluk, °C, NCV, Canlı uç. |
+| `HOLD` (kısa / uzun) | Kısa basış `Kapalı → HOLD → Oto-Tut (Auto-HOLD) → Kapalı` döngüsü; uzun basış `REL` (bağıl ölçüm) açar/kapatır. |
+| `NCV` (uzun bas) | Ekrandaki 320×240 görüntüyü dahili 8 MiB Flash'a `.BMP` olarak kaydeder (beyaz çerçeve flaşı + onay bipi). |
+| `AUTO` (uzun bas) | Ayarlar menüsünü açar (13 satır: dil, 4 tema, 2 yazı tipi, parlaklık, oto-kapanma, açılış modu, açılış ekranı, bip sesi, görünüm, Wi-Fi, BLE, **Dosyalar (SS)** galerisi, Sistem bilgisi). |
+| `AUTO + POWER` | USB-C **`BOOT`** güncelleme diskini açar (`app.bin` kopyalayıp anında güncelleme). |
+| `V + POWER` | Multimetreden tamamen ayrı **Retro Konsol** modunu açar: yerleşik **VOLT-DOOM: HIGH VOLTAGE** (320×240 prosedürel 3D raycaster + 1-bit PWM synth) ve **NES Emülatörü** (NROM / Mapper 0, ≤ 44 KB, 1-bit APU ses, Sprite-0 HUD split, kablosuz Android/Xbox/PS gamepad desteği). |
+| USB-C (açıkken tak) | Şarj ekranına geçer, ASIC NCV sesini susturur ve PC'de **`OPEN-DMT99`** FAT16 diskini açar (`SHOT_XXX.BMP` görüntüleme/silme veya kendi yasal/homebrew `.nes` ROM'larını sürükle-bırak). |
 
 <p align="center">
   <img src="docs/img/ekranlar-tr.png" width="800" alt="Farklı temalarda ana ekran, grafik, ayarlar, canlı uç ve şarj ekranları">
 </p>
 
 Bu ekranları, bilgisayarda çalışan gerçek arayüz kodu çiziyor. [Bütün ekran görüntüleri](screenshots/).
-
-## Neredeyiz?
-
-**Çalışıyor**
-- [x] Yazılım gerçek DMT-99'da açılıyor
-- [x] Ekran, tuşlar, menü, grafik ve şarj ekranı
-- [x] Ölçüm çipiyle haberleşme ve ölçüm modları
-- [x] Linux'tan USB ile yükleme
-
-**Bilinen sorunlar**
-- [ ] Süreklilikte ses, problar ayrıldıktan sonra da sürüyor
-- [ ] Kapasitede "Ölçülüyor" yazısı geç çıkıyor, prob çekilince değer okunamadan kayboluyor
-- [ ] Otomatik mod orijinalden yavaş
-- [ ] Ayarlar ve son mod kaydedilmiyor
-
-**Sırada ne var?**
-- [ ] Osiloskop ve mantık analizörüyle hat kayıtları: orijinal yazılım ve bizimki
-- [ ] Ses, gecikme ve kapasite sorunlarını bu kayıtlara göre çözmek
-- [ ] Son okunan değeri, eski olduğu belli olacak şekilde ekranda tutmak
-- [ ] Rust denemesi (`no_std`, Embassy, `ch32-hal`): önce sınama ekranı, sonra haberleşme
-- [ ] Ayarların kalıcı kaydı
-- [ ] Her modu ikinci bir multimetreyle karşılaştırmak
-- [ ] İndirilebilir ilk sürüm
-
-**Uzak hedefler**
-- [ ] Akıllı otomatik mod
-- [ ] Ölçüm çipini tanımak ve doğrudan denetlenip denetlenemeyeceğini araştırmak
-- [ ] Kendi açılış resmin, NES ve küçük oyunlar
 
 ## Yazı tipleri
 
@@ -95,45 +67,63 @@ Bu ekranları, bilgisayarda çalışan gerçek arayüz kodu çiziyor. [Bütün e
   <img src="docs/img/yazi-tipleri.png" width="640" alt="walcf ve daecer örnekleri">
 </p>
 
-## Donanım
+## Donanım ve İsteğe Bağlı ESP32-C3 Bağlantısı
 
 <p align="center">
   <img src="docs/img/kart-tr.jpg" width="800" alt="DMT-99 kartının gerçek fotoğrafı üzerinde etiketlenmiş parçalar: ana işlemci, ölçüm çipi, bellek, buzzer, sigortalar ve bağlantı uçları">
 </p>
 
-(?) işaretli etiketler tahmindir. Bağlantı uçlarının bacak sırası ölçülmedi, bu görsele bakarak programlayıcı bağlamayın.
+BLE/Wi-Fi için dahili bir **ESP32-C3 SuperMini** eklemek isterseniz DMT-99 üzerindeki 4 pinli SWD başlığına yalnızca 4 kablo bağlanır:
+
+| DMT-99 SWD Pedi | CH32V303 Pini | ESP32-C3 SuperMini | Görevi |
+|---|---|---|---|
+| Kare ped | `3V3` | `3V3` | Besleme |
+| Buzzer tarafı yuvarlak ped | `GND` | `GND` | Toprak |
+| `SWDIO` | `PA13` | `GPIO0` | DMT-99 RX / RVSWD SWDIO |
+| `SWCLK` | `PA14` | `GPIO1` | DMT-99 TX / RVSWD SWCLK |
+
+> Wi-Fi bilgilerini derleme sırasında koda yazmak **gerekmez**. ESP32-C3'ü yükleyip Android uygulamasından BLE ile (`Open-DMT99`, GATT servisi `d9900001-0000-1000-8000-00805f9b34fb`) bağlanın ve **CİHAZ** sekmesinden Wi-Fi SSID/şifresini ESP32 Flash'ına kaydedin.
 
 ## Mimari
 
 | Yol | Görevi |
 |---|---|
-| `ui/` | Donanımdan bağımsız C arayüzü |
-| `meter/` | Ölçüm çipinin paketlerini ölçüme çevirir |
-| `hw/` | Açılış kodu, sürücüler ve cihazın ana programı |
-| `host/` | Arayüzü bilgisayarda çalıştırır |
-| `tests/` | Bellek ve tanımsız davranış denetimiyle derlenen testler |
-| `tools/` | Yazı tipi, logo ve ekran görüntüsü üreticileri |
-| `assets/` | Üretilen yazı tipleri ve logo |
-| `docs/` | Yol haritası ve görseller |
+| `ui/` | Donanımdan bağımsız C11 arayüzü, temalar, yazı tipleri ve durum makinesi |
+| `meter/` | Ölçüm çipi paket çözücüsü, akıllı otomatik mod ve hızlı süreklilik |
+| `power/` | Pil gerilim eğrisi, otomatik karartma ve kapanma |
+| `hw/` | CH32V303 açılış kodu, LCD/tuş/PWM/UART/ADC sürücüleri, `W25Q64` SPI Flash, USB FAT16 disk (`OPEN-DMT99`), cihaz içi SS galerisi ve Konsol, ESP32 bağlantısı |
+| `boot/` | Bağımsız USB-C FAT16 MSC bootloader (`BOOT` diski) |
+| `game/` | Prosedürel 3D raycaster (`voltdoom.c`) ve minimal NES emülatörü (`nes.c`, telifli ROM içermez) |
+| `esp32/` | Rust (`no_std`) ESP32-C3 BLE GATT + Wi-Fi + RLE SS + OTA + RVSWD yükleyici + gamepad köprüsü |
+| `android/` | Yerel Kotlin / Jetpack Compose Android uygulaması |
+| `host/` & `tests/` | PC öykünücüsü ve 27 ASan/UBSan birim testi |
+| `tools/` & `assets/` | Yazı tipi, logo ve ekran görüntüsü üreticileri |
 
 ## Derleme
 
-`gcc`, `make` ve Python 3 (Pillow ve fontTools ile) gerekir.
-
 ```sh
-make test    # testleri çalıştırır
-make fonts   # yazı tipi ve logo verisini yeniden üretir
-make app     # cihaz dosyasını derler: build/app.bin (CROSS=riscv gcc öneki)
+# 1. Birim testleri (27 test, ASan + UBSan)
+make test
+
+# 2. DMT-99 yazılımı ve bootloader (CROSS = rv32imac gcc öneki)
+make app  CROSS=riscv32-esp-elf-    # -> build/app.bin
+make boot CROSS=riscv32-esp-elf-    # -> build/boot.bin
+
+# 3. İsteğe bağlı ESP32-C3 kablosuz modül (Rust riscv32imc)
+cd esp32 && cargo build --release
+
+# 4. Android uygulaması (JDK 17 + Android SDK)
+cd android && ./gradlew assembleDebug
 ```
 
 ## Güvenlik
 
 - Bu yazılım sertifikalı değildir ve garantisi yoktur. Yanlış gösterilen bir gerilim öldürebilir.
-- Doğrulanmış bir sürüm çıkana kadar şebeke geriliminde kullanmayın.
+- Doğruluğunu kendiniz doğrulamadan şebeke geriliminde kullanmayın.
 - Şarj ekranı probları elektriksel olarak ayırmaz. Şarj olurken ölçüm yapmayın.
 
 ## Lisans
 
 Open-DMT99, [GPL-3.0-or-later](LICENSE) ile lisanslanmıştır. Ölçüm paketi çözücüsü ve kaydedilmiş paketler [POTAT-99](https://github.com/smhgzll/dmt-99-multimeter-custom-firmware) projesinden, [MIT lisansıyla](third_party/potat99/LICENSE) alınmıştır.
 
-Bu proje FNIRSI ile bağlantılı değildir ve FNIRSI tarafından onaylanmamıştır. FNIRSI ve DMT-99 adları yalnızca uyumlu cihazı belirtir. Depoda FNIRSI'ye ait kod, görsel veya yazılım dosyası yoktur.
+Bu proje FNIRSI ile bağlantılı değildir ve FNIRSI tarafından onaylanmamıştır. FNIRSI ve DMT-99 adları yalnızca uyumlu cihazı belirtir. Depoda **FNIRSI'ye ait kod, görsel, yazılım dosyası veya telifli NES ROM'u bulunmaz**.

@@ -3,17 +3,17 @@
 <h1 align="center">Open-DMT99</h1>
 
 <p align="center">
-  Open source firmware for the FNIRSI DMT-99 multimeter, written from scratch.<br>
-  Clean interface · Turkish and English · four themes · two original fonts
+  Open source firmware, ESP32-C3 wireless companion, and native Android app for the FNIRSI DMT-99 multimeter.<br>
+  Clean digital interface · Turkish and English · BLE + Wi-Fi · USB-C drive & bootloader · Retro Console
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.2.4%20alpha%20of%20the%20alpha-orange?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.8.3-1f6feb?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square">
   <img alt="Device" src="https://img.shields.io/badge/device-FNIRSI%20DMT--99-1f6feb?style=flat-square">
-  <img alt="MCU" src="https://img.shields.io/badge/MCU-RISC--V-283272?style=flat-square&logo=riscv&logoColor=white">
-  <img alt="Language" src="https://img.shields.io/badge/UI-Turkish%20%2B%20English-58c8f8?style=flat-square">
-  <img alt="Built with" src="https://img.shields.io/badge/built%20with-C11-00599C?style=flat-square&logo=c&logoColor=white">
+  <img alt="MCU" src="https://img.shields.io/badge/MCU-CH32V303%20RISC--V-283272?style=flat-square&logo=riscv&logoColor=white">
+  <img alt="Companion" src="https://img.shields.io/badge/wireless-ESP32--C3%20Rust-dea584?style=flat-square">
+  <img alt="Android" src="https://img.shields.io/badge/app-Kotlin%20Compose-3ddc84?style=flat-square">
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
   <br><sub>The device firmware booting in an emulator. The logo is held longer here so it can be read.</sub>
 </p>
 
-> **Version 0.2.4 "Alpha of the Alpha":** A test build boots on a real DMT-99, takes readings, and responds to the buttons. Its accuracy has not been compared with a second multimeter yet. **Do not trust it on mains voltage, and never touch a conductor because it shows no voltage.**
+> **Version 0.8.3:** Runs on a real DMT-99 with persistent settings, USB-C bootloader & FAT16 drive, optional internal ESP32-C3 (BLE + Wi-Fi), and a native Android companion app. **This firmware is not certified — do not trust it on mains voltage, and never touch a conductor because it shows no voltage.**
 
 Docs: [Roadmap (Turkish)](docs/yol-haritasi.md)
 
@@ -29,63 +29,35 @@ Docs: [Roadmap (Turkish)](docs/yol-haritasi.md)
 
 ## What is Open-DMT99?
 
-The DMT-99 has solid hardware behind a cluttered interface. Open-DMT99 aims to keep the hardware and replace the firmware with something calm, readable, and professional.
+The DMT-99 has solid hardware (CH32V303RCT6 RISC-V 144 MHz, 320×240 parallel LCD, 8 MiB SPI NOR Flash) behind a cluttered interface. Open-DMT99 replaces the firmware with a calm, readable, strictly digital instrument UI and adds USB-C mass storage, BLE/Wi-Fi telemetry, remote control, and an isolated retro console mode.
 
-| Component | Current status |
+| Component | Status |
 |---|---|
-| Interface design | Done: main, graph, settings, live wire, and charging screens. |
-| Drawing engine | Works on PC. Draws in 24-line bands, because a full frame does not fit in the RAM. |
-| Fonts | `walcf` and `daecer`, drawn from scratch in code. |
-| Screens, menu, settings | Working. Settings and the last mode are not saved yet and reset at power-off. |
-| Hardware support | Display, buttons, sound, battery, and charger detection are written. The firmware runs on the device. |
-| Measurement | Auto, voltage, current, resistance, diode/continuity, capacitance, frequency, temperature, NCV, and live wire modes are in. Accuracy checks are in progress. |
+| DMT-99 Firmware (`v0.8.3`) | Complete: main, graph, mode list, live wire, charging, settings, system info, and onboard screenshot gallery (`27/27` ASan/UBSan tests). |
+| Drawing Engine | Band-rendered (`24`-line bands, tile dirty-tracking) to fit in 32 KB RAM with zero full-frame buffer. |
+| Fonts | `walcf` and `daecer`, drawn from scratch in code with monospaced digits. |
+| Persistent Storage | Settings and last mode saved to internal Flash (`0x0803F000`); 48-slot `.BMP` screenshots & 8-slot `.NES` ROMs stored on onboard 8 MiB `W25Q64` SPI Flash. |
+| USB-C Bootloader & Drive | `AUTO + POWER` opens a `BOOT` FAT16 drive for 2-second drag-and-drop `.bin` updates; normal USB-C charging exposes the `OPEN-DMT99` FAT16 drive for screenshots and homebrew `.nes` ROMs. |
+| ESP32-C3 Companion (`v0.7.3`) | Optional internal Rust (`no_std` / Embassy / `trouble-host`) module wired to the 4-pin RVSWD header: BLE GATT (`Open-DMT99`) + Wi-Fi coex, BLE Wi-Fi provisioning to Flash, fast RLE screenshots, wireless OTA & RVSWD flasher, and low-latency gamepad bridge. |
+| Android App (`android/`) | Native Kotlin + Jetpack Compose benchtop-style app (zero emojis, no analog bargraph): BLE-first live meter, 0 ms virtual screen + hardware RLE screenshots, CSV datalogger, full 11-setting live remote control, BLE Wi-Fi setup, OTA center, and virtual + physical Xbox/PS gamepad bridge. |
 
-## Features
+## Features & Shortcuts
 
-| Feature | Description |
+| Shortcut / Mode | Description |
 |---|---|
-| Main screen | Large value with min, average, and max. No analog bars. |
-| Graph | The last 60 seconds. |
-| Themes | Navy, Paper, Orange, and Green. |
-| Last mode (planned) | Starts in the mode you used last, including auto. |
-| Diode / continuity | One mode, with a steady tone on a short. |
-| Slow measurements | Shows "Measuring" with elapsed time instead of a blank screen. |
-| Charging | A warning screen replaces measurements. |
-| Boot screen | Two built-in designs. Your own `LOGO.jpg` is planned. |
+| `POWER` | Normal multimeter boot: Auto, V DC/AC, mA/A DC/AC, Ω, Continuity, Diode, Capacitance, Hz/Duty, °C, NCV, Live wire. |
+| `HOLD` (short / long) | Short press cycles `Off → HOLD → Auto-HOLD → Off`; long press toggles `REL` (relative measurement). |
+| `NCV` (long press) | Captures a 320×240 `.BMP` screenshot to onboard 8 MiB Flash (white shutter border flash + beep). |
+| `AUTO` (long press) | Opens Settings (13 items: language, 4 themes, 2 fonts, brightness, auto-off, start mode, boot screen, buzzer, view, Wi-Fi, BLE, **Files (SS)** gallery, System Info). |
+| `AUTO + POWER` | Enters USB-C **`BOOT`** mass-storage bootloader (copy `app.bin` to flash). |
+| `V + POWER` | Enters the isolated **Retro Console** mode: built-in **VOLT-DOOM: HIGH VOLTAGE** (procedural 3D raycaster + 1-bit PWM synth) and **NES Emulator** (NROM / Mapper 0, ≤ 44 KB, 1-bit APU audio, Sprite-0 HUD split, wireless Android/Xbox/PS gamepad support). |
+| USB-C (while on) | Charging screen mutes ASIC NCV buzzer and mounts the **`OPEN-DMT99`** FAT16 drive on PC to view/delete `SHOT_XXX.BMP` screenshots or drag-and-drop your own legal/homebrew `.nes` ROMs. |
 
 <p align="center">
   <img src="docs/img/ekranlar-en.png" width="800" alt="Main, graph, settings, live wire and charging screens in different themes">
 </p>
 
 These screens are drawn by the firmware UI code running on a PC. [All screenshots](screenshots/).
-
-## Where are we?
-
-**Working**
-- [x] The firmware boots on a real DMT-99
-- [x] Display, buttons, menu, graph, and charging screen
-- [x] Communication with the measurement chip, and measurement modes
-- [x] USB installation from Linux
-
-**Known issues**
-- [ ] The continuity tone keeps sounding after the probes are separated
-- [ ] In capacitance mode, "Measuring" appears late and the value vanishes before it can be read when the probes are lifted
-- [ ] Auto mode is slower than the original
-- [ ] Settings and the last mode are not saved
-
-**Next**
-- [ ] Oscilloscope and logic analyzer captures of the original firmware and ours
-- [ ] Use those captures to fix the sound, latency, and capacitance issues
-- [ ] Keep the last reading on screen, clearly marked as old
-- [ ] Rust trial (`no_std`, Embassy, `ch32-hal`): the test screen first, then communication
-- [ ] Persistent settings
-- [ ] Compare every mode with a second multimeter
-- [ ] First downloadable release
-
-**Long term**
-- [ ] Smart auto mode
-- [ ] Identify the measurement chip and find out whether it can be controlled directly
-- [ ] Custom boot image, NES, and small games
 
 ## Fonts
 
@@ -95,45 +67,63 @@ These screens are drawn by the firmware UI code running on a PC. [All screenshot
   <img src="docs/img/fonts.png" width="640" alt="Samples of walcf and daecer">
 </p>
 
-## Hardware
+## Hardware & Optional ESP32-C3 Wiring
 
 <p align="center">
   <img src="docs/img/board-en.jpg" width="800" alt="Labeled photo of the DMT-99 board: main processor, measurement chip, flash, buzzer, fuses, and connection pads">
 </p>
 
-Labels marked (?) are assumptions. The pinout of the pads has not been measured, so do not connect a programmer based on this picture.
+If you add an internal **ESP32-C3 SuperMini** for BLE/Wi-Fi, connect only 4 wires to the DMT-99's 4-pin SWD header:
+
+| DMT-99 SWD Pad | CH32V303 Pin | ESP32-C3 SuperMini | Role |
+|---|---|---|---|
+| Square pad | `3V3` | `3V3` | Power |
+| Buzzer-side round pad | `GND` | `GND` | Ground |
+| `SWDIO` | `PA13` | `GPIO0` | DMT-99 RX / RVSWD SWDIO |
+| `SWCLK` | `PA14` | `GPIO1` | DMT-99 TX / RVSWD SWCLK |
+
+> Wi-Fi credentials do **not** need to be hardcoded at build time. Flash the ESP32-C3, connect over BLE (`Open-DMT99`, GATT service `d9900001-0000-1000-8000-00805f9b34fb`), and configure Wi-Fi from the Android app's **Device** tab (saved to ESP32 Flash).
 
 ## Architecture
 
 | Path | Purpose |
 |---|---|
-| `ui/` | Hardware-independent interface in C |
-| `meter/` | Turns measurement chip packets into readings |
-| `hw/` | Startup code, drivers, and the device main program |
-| `host/` | Runs the interface on a PC |
-| `tests/` | Tests, built with address and undefined behavior sanitizers |
-| `tools/` | Font, logo, and screenshot generators |
-| `assets/` | Generated fonts and logo |
-| `docs/` | Roadmap and images |
+| `ui/` | Hardware-independent C11 UI, themes, fonts, and state machine |
+| `meter/` | Measurement ASIC packet decoder, smart auto-mode, and fast continuity |
+| `power/` | Battery voltage curve, auto-dim, and auto power-off |
+| `hw/` | CH32V303 startup, LCD/keys/PWM/UART/ADC drivers, `W25Q64` SPI Flash, USB FAT16 drive (`OPEN-DMT99`), onboard SS gallery & Console launcher, ESP32 link |
+| `boot/` | Standalone USB-C FAT16 MSC bootloader (`BOOT` drive) |
+| `game/` | Procedural 3D raycaster (`voltdoom.c`) and minimal NES emulator (`nes.c`, no copyrighted ROMs) |
+| `esp32/` | Rust (`no_std`) ESP32-C3 BLE GATT + Wi-Fi + RLE screenshot + OTA + RVSWD flasher + gamepad bridge |
+| `android/` | Native Kotlin / Jetpack Compose Android companion app |
+| `host/` & `tests/` | PC simulator and 27 ASan/UBSan unit tests |
+| `tools/` & `assets/` | Font, logo, and screenshot generators |
 
 ## Build
 
-Requires `gcc`, `make`, and Python 3 with Pillow and fontTools.
-
 ```sh
-make test    # run the tests
-make fonts   # regenerate font and logo data
-make app     # build the device image: build/app.bin (CROSS=riscv gcc prefix)
+# 1. Host unit tests (27 suites with ASan + UBSan)
+make test
+
+# 2. DMT-99 firmware & bootloader (CROSS = rv32imac gcc prefix)
+make app  CROSS=riscv32-esp-elf-    # -> build/app.bin
+make boot CROSS=riscv32-esp-elf-    # -> build/boot.bin
+
+# 3. Optional ESP32-C3 wireless companion (Rust nightly/riscv32imc)
+cd esp32 && cargo build --release
+
+# 4. Android companion app (JDK 17 + Android SDK)
+cd android && ./gradlew assembleDebug
 ```
 
 ## Safety
 
 - This firmware is not certified and comes with no warranty. A wrong voltage reading can kill.
-- Do not use it on mains voltage until a verified release exists.
+- Do not use it on mains voltage until you have independently verified its accuracy.
 - The charging screen does not electrically disconnect the probes. Do not measure while charging.
 
 ## License
 
-Open-DMT99 is licensed under [GPL-3.0-or-later](LICENSE). The measurement packet parser and the captured packets come from [POTAT-99](https://github.com/smhgzll/dmt-99-multimeter-custom-firmware) under the [MIT license](third_party/potat99/LICENSE).
+Open-DMT99 is licensed under [GPL-3.0-or-later](LICENSE). The measurement packet parser and captured packets come from [POTAT-99](https://github.com/smhgzll/dmt-99-multimeter-custom-firmware) under the [MIT license](third_party/potat99/LICENSE).
 
-This project is not affiliated with or endorsed by FNIRSI. The names FNIRSI and DMT-99 only identify the compatible device. The repository contains no FNIRSI code, images, or firmware files.
+This project is not affiliated with or endorsed by FNIRSI. The names FNIRSI and DMT-99 only identify the compatible device. The repository contains **no FNIRSI code, images, firmware files, or copyrighted NES ROMs**.
