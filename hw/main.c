@@ -239,7 +239,13 @@ int main(void) {
         bool charging = rd(PA + INDR) >> 8 & 1;
         if (charging != (u.screen == SCR_CHARGE)) {
             ui_charging(&u, charging);
-            if (charging) usb_disk_start(); else usb_disk_stop();
+            if (charging) {
+                uart_command(0x0C); // Şarjda ASIC NCV/Süreklilik buzzer'ı ötmesin (sessiz DC V)
+                usb_disk_start();
+            } else {
+                usb_disk_stop();
+                uart_command(wire_id(id)); // Eski ölçüm moduna dön
+            }
             hold = false;
             need_draw = true;
         }

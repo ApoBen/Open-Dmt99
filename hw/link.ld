@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 ENTRY(_start)
 MEMORY {
-    FLASH (rx) : ORIGIN = 0x6400, LENGTH = 0x30000 - 0x6400
+    FLASH (rx) : ORIGIN = 0x6400, LENGTH = 0x34000 - 0x6400
     RAM (rwx) : ORIGIN = 0x20000000, LENGTH = 32K
 }
 _stack_size = 6K;

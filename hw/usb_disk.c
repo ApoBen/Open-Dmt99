@@ -37,7 +37,9 @@
 #define ROOT_START_LBA  21u
 #define ROOT_SECTORS    16u
 #define DATA_START_LBA  37u
-#define CLUST_PER_SHOT  76u // 76 * 2 KB = 155,648 B >= 153,670 B BMP
+#define CLUST_PER_SHOT  76u   // 76 * 2 KB = 155,648 B >= 153,670 B BMP
+#define NES_CLUST_BASE  3650u // 2 + 48 * 76
+#define CLUST_PER_NES   24u   // 24 * 2 KB = 48 KB >= 44 KB NES ROM
 
 static __attribute__((aligned(4))) uint8_t ep0_buf[64];
 static __attribute__((aligned(4))) uint8_t ep2_buf[64];
@@ -51,6 +53,10 @@ static uint8_t  setup_req, setup_type, pending_addr, dev_cfg;
 enum { BOT_CBW = 0, BOT_DATA_IN, BOT_DATA_OUT, BOT_CSW };
 static uint8_t  bot_state, csw_status, sense_key, sense_asc, ss_count;
 static uint8_t  ss_slots[W25Q_SS_SLOTS];
+static w25q_nes_entry_t nes_tbl[W25Q_NES_SLOTS];
+static uint8_t  nes_map[W25Q_NES_SLOTS], nes_cnt;
+static int8_t   nes_wr_slot;
+static uint32_t nes_wr_base_lba;
 static uint32_t cbw_tag, cbw_data_len, tx_rem, cur_lba, cur_cnt, wr_pos;
 static const uint8_t *tx_ptr;
 static bool running;
@@ -69,14 +75,14 @@ static const uint8_t cfg_desc[32] = {
 
 static const uint8_t str_lang[4] = { 4, 3, 0x09, 0x04 };
 static const uint8_t str_mfg[22] = { 22, 3, 'O',0,'p',0,'e',0,'n',0,'-',0,'D',0,'M',0,'T',0,'9',0,'9',0 };
-static const uint8_t str_prod[26] = { 26, 3, 'D',0,'M',0,'T',0,'9',0,'9',0,' ',0,'S',0,'H',0,'O',0,'T',0,'S',0 };
-static const uint8_t str_ser[18] = { 18, 3, 'D',0,'9',0,'9',0,'S',0,'S',0,'0',0,'0',0,'1',0 };
+static const uint8_t str_prod[22] = { 22, 3, 'O',0,'P',0,'E',0,'N',0,'-',0,'D',0,'M',0,'T',0,'9',0,'9',0 };
+static const uint8_t str_ser[18] = { 18, 3, 'D',0,'9',0,'9',0,'U',0,'S',0,'B',0,'0',0,'1',0 };
 
 static const uint8_t boot_sec_hdr[62] = {
     0xEB, 0x3C, 0x90,
     'O','P','E','N','D','M','T','9',
     0x00, 0x02, // 512 B/sector
-    CLUST_SECS, // 8 sectors/cluster (4 KB)
+    CLUST_SECS, // 4 sectors/cluster (2 KB)
     0x01, 0x00, // 1 reserved
     0x01,       // 1 FAT
     0x00, 0x01, // 256 root entries
@@ -88,7 +94,7 @@ static const uint8_t boot_sec_hdr[62] = {
     0,0,0,0, 0,0,0,0,
     0x80, 0, 0x29,
     0x99, 0x53, 0x53, 0x20,
-    'D','M','T','9','9','_','S','S',' ',' ',' ',
+    'O','P','E','N','-','D','M','T','9','9',' ',
     'F','A','T','1','6',' ',' ',' '
 };
 
@@ -106,11 +112,20 @@ static void build_sector(uint32_t lba, uint8_t out[512]) {
             uint16_t val = 0;
             if (c == 0) val = 0xFFF8u;
             else if (c == 1) val = 0xFFFFu;
-            else if (c >= 2u) {
+            else if (c >= 2u && c < NES_CLUST_BASE) {
                 uint32_t idx = (c - 2u) / CLUST_PER_SHOT;
                 uint32_t off = (c - 2u) % CLUST_PER_SHOT;
-                if (idx < ss_count) {
+                if (idx < ss_count && ss_slots[idx] != 0xFFu) {
                     val = (off + 1u < CLUST_PER_SHOT) ? (uint16_t)(c + 1u) : 0xFFFFu;
+                }
+            } else if (c >= NES_CLUST_BASE && c < NES_CLUST_BASE + W25Q_NES_SLOTS * CLUST_PER_NES) {
+                uint32_t nidx = (c - NES_CLUST_BASE) / CLUST_PER_NES;
+                uint32_t noff = (c - NES_CLUST_BASE) % CLUST_PER_NES;
+                if (nidx < nes_cnt && nes_map[nidx] != 0xFFu) {
+                    uint32_t sz = nes_tbl[nes_map[nidx]].size;
+                    uint32_t need = (sz + 2047u) / 2048u;
+                    if (need == 0) need = 1;
+                    if (noff < need) val = (noff + 1u < need) ? (uint16_t)(c + 1u) : 0xFFFFu;
                 }
             }
             out[i * 2] = (uint8_t)val;
@@ -124,7 +139,7 @@ static void build_sector(uint32_t lba, uint8_t out[512]) {
             uint32_t e = base_e + i;
             uint8_t *d = out + i * 32u;
             if (e == 0) {
-                memcpy(d, "DMT99_SS   ", 11);
+                memcpy(d, "OPEN-DMT99 ", 11);
                 d[11] = 0x08; // Volume Label
             } else if (e >= 1u && e <= ss_count) {
                 uint32_t idx = e - 1u;
@@ -144,19 +159,42 @@ static void build_sector(uint32_t lba, uint8_t out[512]) {
                     d[28] = (uint8_t)sz; d[29] = (uint8_t)(sz >> 8);
                     d[30] = (uint8_t)(sz >> 16); d[31] = (uint8_t)(sz >> 24);
                 }
+            } else if (e > ss_count && e <= (uint32_t)ss_count + nes_cnt) {
+                uint32_t nidx = e - 1u - ss_count;
+                uint8_t nslot = nes_map[nidx];
+                if (nslot == 0xFFu) {
+                    d[0] = 0xE5;
+                } else {
+                    memcpy(d, nes_tbl[nslot].name, 11);
+                    d[11] = 0x00;
+                    uint16_t cl = (uint16_t)(NES_CLUST_BASE + nidx * CLUST_PER_NES);
+                    d[26] = (uint8_t)cl; d[27] = (uint8_t)(cl >> 8);
+                    uint32_t sz = nes_tbl[nslot].size;
+                    d[28] = (uint8_t)sz; d[29] = (uint8_t)(sz >> 8);
+                    d[30] = (uint8_t)(sz >> 16); d[31] = (uint8_t)(sz >> 24);
+                }
             }
         }
         return;
     }
     if (lba >= DATA_START_LBA) {
         uint32_t rel = lba - DATA_START_LBA;
-        uint32_t c = rel / CLUST_SECS;
+        uint32_t c = (rel / CLUST_SECS) + 2u;
         uint32_t sec_in_c = rel % CLUST_SECS;
-        uint32_t idx = c / CLUST_PER_SHOT;
-        uint32_t c_in_shot = c % CLUST_PER_SHOT;
-        if (idx < ss_count && ss_slots[idx] != 0xFFu) {
-            uint32_t off = c_in_shot * (CLUST_SECS * 512u) + sec_in_c * 512u;
-            w25q_read_bytes(W25Q_SS_BASE + (uint32_t)ss_slots[idx] * W25Q_SS_STRIDE + off, out, 512u);
+        if (c >= 2u && c < NES_CLUST_BASE) {
+            uint32_t idx = (c - 2u) / CLUST_PER_SHOT;
+            uint32_t c_in_shot = (c - 2u) % CLUST_PER_SHOT;
+            if (idx < ss_count && ss_slots[idx] != 0xFFu) {
+                uint32_t off = c_in_shot * (CLUST_SECS * 512u) + sec_in_c * 512u;
+                w25q_read_bytes(W25Q_SS_BASE + (uint32_t)ss_slots[idx] * W25Q_SS_STRIDE + off, out, 512u);
+            }
+        } else if (c >= NES_CLUST_BASE && c < NES_CLUST_BASE + W25Q_NES_SLOTS * CLUST_PER_NES) {
+            uint32_t nidx = (c - NES_CLUST_BASE) / CLUST_PER_NES;
+            uint32_t c_in_nes = (c - NES_CLUST_BASE) % CLUST_PER_NES;
+            if (nidx < nes_cnt && nes_map[nidx] != 0xFFu) {
+                uint32_t off = c_in_nes * (CLUST_SECS * 512u) + sec_in_c * 512u;
+                w25q_read_bytes(W25Q_NES_BASE + (uint32_t)nes_map[nidx] * W25Q_NES_STRIDE + off, out, 512u);
+            }
         }
     }
 }
@@ -264,6 +302,13 @@ static void handle_cbw(const uint8_t *cbw) {
 void usb_disk_start(void) {
     if (running) return;
     ss_count = w25q_ss_list(ss_slots);
+    w25q_nes_load_table(nes_tbl);
+    nes_cnt = 0;
+    for (uint8_t i = 0; i < W25Q_NES_SLOTS; i++) {
+        if (nes_tbl[i].used) nes_map[nes_cnt++] = i;
+    }
+    nes_wr_slot = -1;
+    nes_wr_base_lba = 0;
     bot_state = BOT_CBW;
     dev_cfg = 0; pending_addr = 0; setup_req = 0;
 
@@ -416,9 +461,44 @@ void usb_disk_poll(void) {
                         uint32_t base_e = (cur_lba - ROOT_START_LBA) * 16u;
                         for (uint32_t i = 0; i < 16u; i++) {
                             uint32_t e = base_e + i;
-                            if (e >= 1u && e <= ss_count && ss_slots[e - 1u] != 0xFFu && tx_scratch[i * 32u] == 0xE5u) {
+                            const uint8_t *d = tx_scratch + i * 32u;
+                            if (e >= 1u && e <= ss_count && ss_slots[e - 1u] != 0xFFu && d[0] == 0xE5u) {
                                 w25q_delete_slot(ss_slots[e - 1u]);
                                 ss_slots[e - 1u] = 0xFFu;
+                            } else if (e > ss_count && e <= (uint32_t)ss_count + nes_cnt) {
+                                uint32_t nidx = e - 1u - ss_count;
+                                if (nes_map[nidx] != 0xFFu && d[0] == 0xE5u) {
+                                    w25q_nes_delete_slot(nes_map[nidx]);
+                                    nes_map[nidx] = 0xFFu;
+                                }
+                            } else if (e > (uint32_t)ss_count + nes_cnt && d[0] != 0 && d[0] != 0xE5u &&
+                                       d[11] != 0x0Fu && d[8] == 'N' && d[9] == 'E' && d[10] == 'S') {
+                                uint32_t fsz = (uint32_t)d[28] | ((uint32_t)d[29] << 8) |
+                                               ((uint32_t)d[30] << 16) | ((uint32_t)d[31] << 24);
+                                if (nes_wr_slot >= 0 && fsz >= 16400u && fsz <= W25Q_NES_MAX_BYTES) {
+                                    w25q_nes_commit_slot((uint8_t)nes_wr_slot, (const char *)d, fsz);
+                                    nes_tbl[nes_wr_slot].used = 1;
+                                    nes_tbl[nes_wr_slot].size = fsz;
+                                    memcpy(nes_tbl[nes_wr_slot].name, d, 11);
+                                    nes_wr_slot = -1;
+                                }
+                            }
+                        }
+                    } else if (cur_lba >= DATA_START_LBA) {
+                        // iNES sihirli başlığı ("NES\x1A") yakalanınca yeni .NES ROM yazımını başlat
+                        if (tx_scratch[0] == 'N' && tx_scratch[1] == 'E' && tx_scratch[2] == 'S' && tx_scratch[3] == 0x1Au) {
+                            char tmp_name[11] = {'N','E','W','_','R','O','M',' ','N','E','S'};
+                            int sl = w25q_nes_alloc_slot(tmp_name);
+                            if (sl >= 0) {
+                                nes_wr_slot = (int8_t)sl;
+                                nes_wr_base_lba = cur_lba;
+                                w25q_nes_erase_slot((uint8_t)sl);
+                            }
+                        }
+                        if (nes_wr_slot >= 0 && cur_lba >= nes_wr_base_lba) {
+                            uint32_t off = (cur_lba - nes_wr_base_lba) * 512u;
+                            if (off < W25Q_NES_MAX_BYTES) {
+                                w25q_nes_write_page((uint8_t)nes_wr_slot, off, tx_scratch, 512u);
                             }
                         }
                     }

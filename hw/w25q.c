@@ -250,3 +250,97 @@ bool w25q_save_screenshot(const ui_t *u, uint32_t now_ms, uint16_t *band_px) {
     meta_save(&m);
     return true;
 }
+
+#define NES_META_MAGIC 0xD94E4553u // "D9NES"
+typedef struct {
+    uint32_t magic;
+    w25q_nes_entry_t e[W25Q_NES_SLOTS];
+} nes_meta_t;
+
+static void nes_meta_load(nes_meta_t *nm) {
+    w25q_read(W25Q_NES_META, (uint8_t *)nm, sizeof *nm);
+    if (nm->magic != NES_META_MAGIC) {
+        nm->magic = NES_META_MAGIC;
+        for (uint32_t i = 0; i < W25Q_NES_SLOTS; i++) {
+            nm->e[i].used = 0;
+            nm->e[i].size = 0;
+            for (int k = 0; k < 11; k++) nm->e[i].name[k] = ' ';
+        }
+    }
+}
+
+static void nes_meta_save(const nes_meta_t *nm) {
+    w25q_erase_4k(W25Q_NES_META);
+    w25q_prog_page(W25Q_NES_META, (const uint8_t *)nm, sizeof *nm);
+}
+
+void w25q_nes_load_table(w25q_nes_entry_t out[W25Q_NES_SLOTS]) {
+    nes_meta_t nm;
+    if (!w25q_ok) {
+        for (uint32_t i = 0; i < W25Q_NES_SLOTS; i++) { out[i].used = 0; out[i].size = 0; }
+        return;
+    }
+    nes_meta_load(&nm);
+    for (uint32_t i = 0; i < W25Q_NES_SLOTS; i++) out[i] = nm.e[i];
+}
+
+int w25q_nes_alloc_slot(const char name11[11]) {
+    if (!w25q_ok) return -1;
+    nes_meta_t nm;
+    nes_meta_load(&nm);
+    // Aynı adlı dosya varsa üzerine yaz
+    for (int i = 0; i < (int)W25Q_NES_SLOTS; i++) {
+        if (nm.e[i].used) {
+            bool eq = true;
+            for (int k = 0; k < 11; k++) if (nm.e[i].name[k] != name11[k]) { eq = false; break; }
+            if (eq) return i;
+        }
+    }
+    for (int i = 0; i < (int)W25Q_NES_SLOTS; i++) {
+        if (!nm.e[i].used) return i;
+    }
+    return -1;
+}
+
+void w25q_nes_erase_slot(uint8_t slot) {
+    if (!w25q_ok || slot >= W25Q_NES_SLOTS) return;
+    uint32_t base = W25Q_NES_BASE + (uint32_t)slot * W25Q_NES_STRIDE;
+    for (uint32_t s = 0; s < 12u; s++) { // 12 x 4 KB = 48 KB
+        sys_feed();
+        w25q_erase_4k(base + s * 4096u);
+    }
+}
+
+void w25q_nes_write_page(uint8_t slot, uint32_t off, const uint8_t *buf, uint32_t len) {
+    if (!w25q_ok || slot >= W25Q_NES_SLOTS || off >= W25Q_NES_STRIDE) return;
+    uint32_t base = W25Q_NES_BASE + (uint32_t)slot * W25Q_NES_STRIDE;
+    uint32_t pos = 0;
+    while (pos < len && off + pos < W25Q_NES_STRIDE) {
+        uint32_t chunk = 256u - ((off + pos) & 255u);
+        if (chunk > len - pos) chunk = len - pos;
+        w25q_prog_page(base + off + pos, buf + pos, chunk);
+        pos += chunk;
+    }
+}
+
+void w25q_nes_commit_slot(uint8_t slot, const char name11[11], uint32_t size) {
+    if (!w25q_ok || slot >= W25Q_NES_SLOTS) return;
+    if (size > W25Q_NES_MAX_BYTES) size = W25Q_NES_MAX_BYTES;
+    nes_meta_t nm;
+    nes_meta_load(&nm);
+    for (int k = 0; k < 11; k++) nm.e[slot].name[k] = name11[k];
+    nm.e[slot].used = 1;
+    nm.e[slot].size = size;
+    nes_meta_save(&nm);
+}
+
+bool w25q_nes_delete_slot(uint8_t slot) {
+    if (!w25q_ok || slot >= W25Q_NES_SLOTS) return false;
+    nes_meta_t nm;
+    nes_meta_load(&nm);
+    if (!nm.e[slot].used) return false;
+    nm.e[slot].used = 0;
+    nm.e[slot].size = 0;
+    nes_meta_save(&nm);
+    return true;
+}
