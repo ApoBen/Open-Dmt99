@@ -8,7 +8,7 @@ ta[English](README.md) | [Türkçe](README.tr.md)
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.8.3-1f6feb?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.9.0-1f6feb?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square">
   <img alt="Device" src="https://img.shields.io/badge/device-FNIRSI%20DMT--99-1f6feb?style=flat-square">
   <img alt="MCU" src="https://img.shields.io/badge/MCU-CH32V303%20RISC--V-283272?style=flat-square&logo=riscv&logoColor=white">
@@ -21,7 +21,7 @@ ta[English](README.md) | [Türkçe](README.tr.md)
   <br><sub>The device firmware booting in an emulator. The logo is held longer here so it can be read.</sub>
 </p>
 
-> **Version 0.8.3:** Runs on a real DMT-99 with persistent settings, USB-C bootloader & FAT16 drive, optional internal ESP32-C3 (BLE + Wi-Fi), and a native Android companion app. **This firmware is not certified — do not trust it on mains voltage, and never touch a conductor because it shows no voltage.**
+> **Version 0.9.0:** Runs on a real DMT-99 with persistent settings, USB-C bootloader & FAT16 drive, optional internal ESP32-C3 (BLE + Wi-Fi), and a native Android companion app. **This firmware is not certified — do not trust it on mains voltage, and never touch a conductor because it shows no voltage.**
 
 Docs: [Roadmap (Turkish)](docs/yol-haritasi.md)
 
@@ -33,12 +33,12 @@ The DMT-99 has solid hardware (CH32V303RCT6 RISC-V 144 MHz, 320×240 parallel LC
 
 | Component | Status |
 |---|---|
-| DMT-99 Firmware (`v0.8.3`) | Complete: main, graph, mode list, live wire, charging, settings, system info, and onboard screenshot gallery (`27/27` ASan/UBSan tests). |
+| DMT-99 Firmware (`v0.9.0`) | Complete: main, graph, mode list, live wire, charging, settings, system info, and onboard screenshot gallery (`27/27` ASan/UBSan tests). |
 | Drawing Engine | Band-rendered (`24`-line bands, tile dirty-tracking) to fit in 32 KB RAM with zero full-frame buffer. |
 | Fonts | `walcf` and `daecer`, drawn from scratch in code with monospaced digits. |
 | Persistent Storage | Settings and last mode saved to internal Flash (`0x0803F000`); 48-slot `.BMP` screenshots & 8-slot `.NES` ROMs stored on onboard 8 MiB `W25Q64` SPI Flash. |
 | USB-C Bootloader & Drive | `AUTO + POWER` opens a `BOOT` FAT16 drive for 2-second drag-and-drop `.bin` updates; normal USB-C charging exposes the `OPEN-DMT99` FAT16 drive for screenshots and homebrew `.nes` ROMs. |
-| ESP32-C3 Companion (`v0.7.3`) | Optional internal Rust (`no_std` / Embassy / `trouble-host`) module wired to the 4-pin RVSWD header: BLE GATT (`Open-DMT99`) + Wi-Fi coex, BLE Wi-Fi provisioning to Flash, fast RLE screenshots, wireless OTA & RVSWD flasher, and low-latency gamepad bridge. |
+| ESP32-C3 Companion (`v0.7.4`) | Optional internal Rust (`no_std` / Embassy / `trouble-host`) module wired to the 4-pin RVSWD header: BLE GATT (`Open-DMT99`) + Wi-Fi coex, BLE Wi-Fi provisioning to Flash, fast RLE screenshots, wireless OTA & RVSWD flasher, and low-latency gamepad bridge. |
 | Android App (`android/`) | Native Kotlin + Jetpack Compose benchtop-style app (zero emojis, no analog bargraph): BLE-first live meter, 0 ms virtual screen + hardware RLE screenshots, CSV datalogger, full 11-setting live remote control, BLE Wi-Fi setup, OTA center, and virtual + physical Xbox/PS gamepad bridge. |
 
 ## Features & Shortcuts
@@ -48,9 +48,9 @@ The DMT-99 has solid hardware (CH32V303RCT6 RISC-V 144 MHz, 320×240 parallel LC
 | `POWER` | Normal multimeter boot: Auto, V DC/AC, mA/A DC/AC, Ω, Continuity, Diode, Capacitance, Hz/Duty, °C, NCV, Live wire. |
 | `HOLD` (short / long) | Short press cycles `Off → HOLD → Auto-HOLD → Off`; long press toggles `REL` (relative measurement). |
 | `NCV` (long press) | Captures a 320×240 `.BMP` screenshot to onboard 8 MiB Flash (white shutter border flash + beep). |
-| `AUTO` (long press) | Opens Settings (13 items: language, 4 themes, 2 fonts, brightness, auto-off, start mode, boot screen, buzzer, view, Wi-Fi, BLE, **Files (SS)** gallery, System Info). |
+| `AUTO` (long press) | Opens Settings (language, 8 colour-swatch themes, 2 fonts, brightness, auto-off, start mode, boot screen, buzzer, view, resistor colour code (off by default), Wi-Fi, BLE, **Files (SS)** gallery, **Games**, System Info). Deleting a screenshot or ROM always asks `YES / NO` (default `NO`). |
 | `AUTO + POWER` | Enters USB-C **`BOOT`** mass-storage bootloader (copy `app.bin` to flash). |
-| `V + POWER` | Enters the isolated **Retro Console** mode: built-in **VOLT-DOOM: HIGH VOLTAGE** (procedural 3D raycaster + 1-bit PWM synth) and **NES Emulator** (NROM / Mapper 0, ≤ 44 KB, 1-bit APU audio, Sprite-0 HUD split, wireless Android/Xbox/PS gamepad support). |
+| `Settings → Games` | Opens the **Games** list (measurement is paused while playing): built-in **VOLT-DOOM: HIGH VOLTAGE** (procedural 3D raycaster + 1-bit PWM synth), a built-in homebrew **NES demo**, and your own **NES** ROMs (NROM / Mapper 0, ≤ 44 KB, 1-bit APU audio, Sprite-0 HUD split, wireless Android/Xbox/PS gamepad support). |
 | USB-C (while on) | Charging screen mutes ASIC NCV buzzer and mounts the **`OPEN-DMT99`** FAT16 drive on PC to view/delete `SHOT_XXX.BMP` screenshots or drag-and-drop your own legal/homebrew `.nes` ROMs. |
 
 <p align="center">
@@ -122,10 +122,20 @@ cd android && ./gradlew assembleDebug
 - **Never measure while USB-C is connected:** When plugged into a PC or charger (`OPEN-DMT99` drive, `BOOT` mode, or charging screen), the meter's `COM`/GND is referenced to USB ground. The charging screen does **not** electrically disconnect the probes — touching mains or non-isolated circuits can destroy your PC or cause electric shock.
 - **Internal ESP32-C3 modification voids CAT rating:** Adding an internal ESP32-C3 SuperMini places low-voltage wiring inside the enclosure. Keep all wires well away from the input jacks and fuses and insulate them thoroughly; treat the modified meter as unrated for CAT II/III high-energy mains work.
 - **`REL` and `HOLD` modes:** In `REL` mode a live high voltage can display `0.00 V` (the `HV!` badge still triggers from the raw voltage, never assume `0.00 V` means safe). If `HOLD` or `Auto-HOLD` is active and live hazardous voltage (`>= 30 V AC` or `>= 60 V DC`) is detected, firmware `v0.8.4+` automatically releases `HOLD`, beeps, and displays the live `HV!` reading.
-- **Console (`V + POWER`) and `BOOT` (`AUTO + POWER`) modes:** Measurement and `HV!` warnings are completely disabled in these modes — always unplug test probes before entering them.
+- **Games and `BOOT` (`AUTO + POWER`) modes:** Measurement and `HV!` warnings are completely disabled in these modes — always unplug test probes before entering them.
+
+## Installation, Risks & Disclaimer
+
+> [!WARNING]
+> This is **not** the original FNIRSI software and **not** the original bootloader. Installing it replaces the factory firmware **and** the factory bootloader, voids any warranty, and offers **no protection guarantee** of any kind (no input-protection, safety or accuracy guarantee). You do this entirely at your own risk; a failed or interrupted flash can leave the meter unbootable.
+
+- **Back up first.** Before flashing, dump your meter's original flash (SWD programmer such as WCH-LinkE) and keep the file. The original firmware is **not** distributed here, so this backup is the only way back to stock.
+- **Bootloader:** Open-DMT99 ships its own USB-C `BOOT` bootloader (`boot/`, `AUTO + POWER`). The application image uses the same layout as the stock `APP` image (vector table at `0x08006400`), so it may be loadable by the stock bootloader, but this has **not** been tested — do not rely on it.
+- **Not a safety instrument.** Input protection is the hardware's own; this firmware cannot add any. See [Safety](#safety).
+- **Games / NES:** No ROMs are included. Use only homebrew or ROMs you legally own. NES is a registered trademark of Nintendo; the project is unaffiliated.
 
 ## License
 
 Open-DMT99 is licensed under [GPL-3.0-or-later](LICENSE). The measurement packet parser and captured packets come from [POTAT-99](https://github.com/smhgzll/dmt-99-multimeter-custom-firmware) under the [MIT license](third_party/potat99/LICENSE).
 
-This project is not affiliated with or endorsed by FNIRSI. The names FNIRSI and DMT-99 only identify the compatible device. The repository contains **no FNIRSI code, images, firmware files, or copyrighted NES ROMs**.
+This project is not affiliated with or endorsed by FNIRSI. The names FNIRSI and DMT-99 only identify the compatible device. The repository contains **no FNIRSI code, images, firmware files, or copyrighted NES ROMs**. The NES emulator in `game/nes.c` is a minimal Mapper-0 implementation provided for homebrew use.

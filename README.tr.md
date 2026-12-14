@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img alt="Sürüm" src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.8.3-1f6feb?style=flat-square">
+  <img alt="Sürüm" src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.9.0-1f6feb?style=flat-square">
   <img alt="Lisans" src="https://img.shields.io/badge/lisans-GPL--3.0--or--later-blue?style=flat-square">
   <img alt="Cihaz" src="https://img.shields.io/badge/cihaz-FNIRSI%20DMT--99-1f6feb?style=flat-square">
   <img alt="İşlemci" src="https://img.shields.io/badge/i%C5%9Flemci-CH32V303%20RISC--V-283272?style=flat-square&logo=riscv&logoColor=white">
@@ -21,7 +21,7 @@
   <br><sub>Cihazdaki yazılımın öykünücüde kaydedilmiş açılışı. Logo, okunabilmesi için burada daha uzun bekler.</sub>
 </p>
 
-> **Sürüm 0.8.3:** Gerçek DMT-99 üzerinde kalıcı ayarlar, USB-C bootloader ve FAT16 disk, isteğe bağlı dahili ESP32-C3 (BLE + Wi-Fi) ve yerel Android uygulamasıyla çalışır. **Bu yazılım sertifikalı değildir — şebeke geriliminde güvenmeyin, "gerilim yok" göstermesine dayanarak bir iletkene dokunmayın.**
+> **Sürüm 0.9.0:** Gerçek DMT-99 üzerinde kalıcı ayarlar, USB-C bootloader ve FAT16 disk, isteğe bağlı dahili ESP32-C3 (BLE + Wi-Fi) ve yerel Android uygulamasıyla çalışır. **Bu yazılım sertifikalı değildir — şebeke geriliminde güvenmeyin, "gerilim yok" göstermesine dayanarak bir iletkene dokunmayın.**
 
 Belgeler: [Yol haritası](docs/yol-haritasi.md)
 
@@ -33,12 +33,12 @@ DMT-99'un donanımı sağlam (CH32V303RCT6 RISC-V 144 MHz, 320×240 paralel LCD,
 
 | Bileşen | Durum |
 |---|---|
-| DMT-99 Yazılımı (`v0.8.3`) | Tamam: ana ekran, grafik, mod listesi, canlı uç, şarj, ayarlar, sistem bilgisi ve cihaz içi ekran görüntüsü galerisi (`27/27` ASan/UBSan testi). |
+| DMT-99 Yazılımı (`v0.9.0`) | Tamam: ana ekran, grafik, mod listesi, canlı uç, şarj, ayarlar, sistem bilgisi ve cihaz içi ekran görüntüsü galerisi (`27/27` ASan/UBSan testi). |
 | Çizim Motoru | 32 KB RAM'e sığması için 24 satırlık bantlarla ve 20×24 tile fark takibiyle çizer. |
 | Yazı Tipleri | `walcf` ve `daecer`, eşit genişlikli rakamlarla sıfırdan kodla çizildi. |
 | Kalıcı Bellek | Ayarlar ve son mod dahili Flash'ta (`0x0803F000`); 48 adet `.BMP` ekran görüntüsü ve 8 adet `.NES` ROM yuvası karttaki 8 MiB `W25Q64` SPI Flash'ta saklanır. |
 | USB-C Bootloader & Disk | `AUTO + POWER` ile `BOOT` FAT16 diski açılır (`.bin` sürükle-bırak ile 2 sn'de güncelleme); normal USB-C şarjda PC'de `OPEN-DMT99` FAT16 diski açılır. |
-| ESP32-C3 Modülü (`v0.7.3`) | 4 pinli SWD başlığına takılan isteğe bağlı Rust (`no_std` / Embassy / `trouble-host`) modül: BLE GATT (`Open-DMT99`) + Wi-Fi birlikte çalışma, BLE üzerinden Wi-Fi kurulumu (Flash NVS), hızlı RLE ekran görüntüsü, kablosuz OTA / RVSWD yükleyici ve düşük gecikmeli gamepad köprüsü. |
+| ESP32-C3 Modülü (`v0.7.4`) | 4 pinli SWD başlığına takılan isteğe bağlı Rust (`no_std` / Embassy / `trouble-host`) modül: BLE GATT (`Open-DMT99`) + Wi-Fi birlikte çalışma, BLE üzerinden Wi-Fi kurulumu (Flash NVS), hızlı RLE ekran görüntüsü, kablosuz OTA / RVSWD yükleyici ve düşük gecikmeli gamepad köprüsü. |
 | Android Uygulaması (`android/`) | Yerel Kotlin + Jetpack Compose dijital ölçü aleti arayüzü (sıfır emoji, analog çubuk yok): BLE öncelikli canlı ölçüm, 0 ms sanal ekran + donanım RLE SS, CSV datalogger, 11 ayarlı canlı uzaktan kontrol, BLE Wi-Fi kurulumu, OTA merkezi ve sanal + fiziksel Xbox/PS gamepad köprüsü. |
 
 ## Özellikler ve Tuş Kısayolları
@@ -48,9 +48,9 @@ DMT-99'un donanımı sağlam (CH32V303RCT6 RISC-V 144 MHz, 320×240 paralel LCD,
 | `POWER` | Normal multimetre açılışı: Otomatik, V DC/AC, mA/A DC/AC, Ω, Süreklilik, Diyot, Kapasite, Hz/Doluluk, °C, NCV, Canlı uç. |
 | `HOLD` (kısa / uzun) | Kısa basış `Kapalı → HOLD → Oto-Tut (Auto-HOLD) → Kapalı` döngüsü; uzun basış `REL` (bağıl ölçüm) açar/kapatır. |
 | `NCV` (uzun bas) | Ekrandaki 320×240 görüntüyü dahili 8 MiB Flash'a `.BMP` olarak kaydeder (beyaz çerçeve flaşı + onay bipi). |
-| `AUTO` (uzun bas) | Ayarlar menüsünü açar (13 satır: dil, 4 tema, 2 yazı tipi, parlaklık, oto-kapanma, açılış modu, açılış ekranı, bip sesi, görünüm, Wi-Fi, BLE, **Dosyalar (SS)** galerisi, Sistem bilgisi). |
+| `AUTO` (uzun bas) | Ayarlar menüsünü açar (dil, renk kutulu 8 tema, 2 yazı tipi, parlaklık, oto-kapanma, açılış modu, açılış ekranı, bip sesi, görünüm, direnç rengi (varsayılan kapalı), Wi-Fi, BLE, **Dosyalar (SS)** galerisi, **Oyunlar**, Sistem bilgisi). Ekran görüntüsü veya ROM silerken her zaman `EVET / HAYIR` sorulur (varsayılan `HAYIR`). |
 | `AUTO + POWER` | USB-C **`BOOT`** güncelleme diskini açar (`app.bin` kopyalayıp anında güncelleme). |
-| `V + POWER` | Multimetreden tamamen ayrı **Retro Konsol** modunu açar: yerleşik **VOLT-DOOM: HIGH VOLTAGE** (320×240 prosedürel 3D raycaster + 1-bit PWM synth) ve **NES Emülatörü** (NROM / Mapper 0, ≤ 44 KB, 1-bit APU ses, Sprite-0 HUD split, kablosuz Android/Xbox/PS gamepad desteği). |
+| `Ayarlar → Oyunlar` | **Oyunlar** listesini açar (oyun sırasında ölçüm durur): yerleşik **VOLT-DOOM: HIGH VOLTAGE** (prosedürel 3D raycaster + 1-bit PWM synth), yerleşik homebrew **NES demosu** ve kendi **NES** ROM'ların (NROM / Mapper 0, ≤ 44 KB, 1-bit APU ses, Sprite-0 HUD split, kablosuz Android/Xbox/PS gamepad desteği). |
 | USB-C (açıkken tak) | Şarj ekranına geçer, ASIC NCV sesini susturur ve PC'de **`OPEN-DMT99`** FAT16 diskini açar (`SHOT_XXX.BMP` görüntüleme/silme veya kendi yasal/homebrew `.nes` ROM'larını sürükle-bırak). |
 
 <p align="center">
@@ -122,10 +122,20 @@ cd android && ./gradlew assembleDebug
 - **USB-C takılıyken kesinlikle ölçüm yapmayın:** Cihaz PC'ye veya adaptöre bağlıyken (`OPEN-DMT99` diski, `BOOT` modu veya şarj ekranı) cihazın `COM`/GND hattı USB toprağına bağlıdır. Şarj ekranı probları **elektriksel olarak ayırmaz** — şebekeye veya izole olmayan devreye değdirmek bilgisayarınızı yakabilir veya elektrik çarpmasına yol açabilir.
 - **Dahili ESP32-C3 modifikasyonu CAT derecesini düşürür:** Kasa içine eklenen ESP32-C3 SuperMini ve kabloları, yüksek gerilim giriş jakları ve sigortalarla aynı gövdededir. Kabloları yüksek gerilim bölgesinden uzak tutup iyice izole edin; modifiye edilmiş cihazı CAT II/III yüksek enerjili şebeke işleri için sertifikalı saymayın.
 - **`REL` ve `HOLD` modları:** `REL` modunda yüksek gerilim varken ekranda `0.00 V` görünebilir (`HV!` uyarısı ham gerilime göre yine de yanar; `0.00 V` yazmasına güvenerek iletkene dokunmayın). `v0.8.4+` sürümünden itibaren `HOLD` veya `Oto-Tut` açıkken canlı girişte tehlikeli gerilim (`>= 30 V AC` veya `>= 60 V DC`) algılanırsa yazılım kilidi otomatik bırakır, ikaz sesi verir ve canlı `HV!` değerini gösterir.
-- **Konsol (`V + POWER`) ve `BOOT` (`AUTO + POWER`) modları:** Bu modlarda ölçüm ve `HV!` uyarıları tamamen kapalıdır — girmeden önce probları cihazdan mutlaka çıkarın.
+- **Oyunlar ve `BOOT` (`AUTO + POWER`) modları:** Bu modlarda ölçüm ve `HV!` uyarıları tamamen kapalıdır — girmeden önce probları cihazdan mutlaka çıkarın.
+
+## Kurulum, Riskler ve Sorumluluk Reddi
+
+> [!WARNING]
+> Bu yazılım **orijinal FNIRSI yazılımı değildir** ve bootloader'ı da **orijinal değildir**. Kurulum fabrika yazılımını **ve** fabrika bootloader'ını değiştirir, garantiyi bozar ve **hiçbir koruma garantisi vermez** (giriş koruması, güvenlik veya doğruluk garantisi yoktur). Tüm risk size aittir; yarım kalan veya başarısız bir yükleme cihazı açılmaz hale getirebilir.
+
+- **Önce yedek alın.** Yüklemeden önce cihazın orijinal Flash'ını bir SWD programlayıcıyla (ör. WCH-LinkE) okuyup saklayın. Orijinal yazılım burada **dağıtılmaz**; bu yedek stok sürüme dönmenin tek yoludur.
+- **Bootloader:** Open-DMT99 kendi USB-C `BOOT` bootloader'ıyla gelir (`boot/`, `AUTO + POWER`). Uygulama imajı stok `APP` imajıyla aynı düzendedir (vektör tablosu `0x08006400`), bu yüzden stok bootloader ile de yüklenebilir olabilir; ancak bu **test edilmedi**, buna güvenmeyin.
+- **Güvenlik cihazı değildir.** Giriş koruması donanımın kendisine aittir; bu yazılım koruma ekleyemez. Bkz. [Güvenlik](#güvenlik).
+- **Oyunlar / NES:** ROM dağıtılmaz. Yalnızca homebrew veya yasal olarak sahip olduğunuz ROM'ları kullanın. NES, Nintendo'nun tescilli markasıdır; proje ile bağlantısı yoktur.
 
 ## Lisans
 
 Open-DMT99, [GPL-3.0-or-later](LICENSE) ile lisanslanmıştır. Ölçüm paketi çözücüsü ve kaydedilmiş paketler [POTAT-99](https://github.com/smhgzll/dmt-99-multimeter-custom-firmware) projesinden, [MIT lisansıyla](third_party/potat99/LICENSE) alınmıştır.
 
-Bu proje FNIRSI ile bağlantılı değildir ve FNIRSI tarafından onaylanmamıştır. FNIRSI ve DMT-99 adları yalnızca uyumlu cihazı belirtir. Depoda **FNIRSI'ye ait kod, görsel, yazılım dosyası veya telifli NES ROM'u bulunmaz**.
+Bu proje FNIRSI ile bağlantılı değildir ve FNIRSI tarafından onaylanmamıştır. FNIRSI ve DMT-99 adları yalnızca uyumlu cihazı belirtir. Depoda **FNIRSI'ye ait kod, görsel, yazılım dosyası veya telifli NES ROM'u bulunmaz**. `game/nes.c` içindeki NES emülatörü homebrew kullanımı için sunulan minimal bir Mapper-0 uygulamasıdır.
