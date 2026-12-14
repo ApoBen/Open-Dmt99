@@ -28,15 +28,16 @@
 #define U_UEP2_TX_CTRL  (*(volatile uint8_t  *)(USB_BASE + 0x3Au))
 #define U_UEP3_RX_CTRL  (*(volatile uint8_t  *)(USB_BASE + 0x3Fu))
 
-// 8 MiB FAT16: 4 KB küme (8 sektör/küme), 1 boot + 8 FAT + 16 root = LBA 25 veri başlangıcı
-#define DISK_SECTORS    16384u
-#define CLUST_SECS      8u
+// 10 MiB gerçek FAT16 (>= 4085 küme şartı!): 2 KB küme (4 sektör/küme), 5110 küme
+// 1 boot + 20 FAT + 16 root = LBA 37 veri başlangıcı
+#define DISK_SECTORS    20480u
+#define CLUST_SECS      4u
 #define FAT_START_LBA   1u
-#define FAT_SECTORS     8u
-#define ROOT_START_LBA  9u
+#define FAT_SECTORS     20u
+#define ROOT_START_LBA  21u
 #define ROOT_SECTORS    16u
-#define DATA_START_LBA  25u
-#define CLUST_PER_SHOT  38u // 38 * 4 KB = 155,648 B >= 153,670 B BMP
+#define DATA_START_LBA  37u
+#define CLUST_PER_SHOT  76u // 76 * 2 KB = 155,648 B >= 153,670 B BMP
 
 static __attribute__((aligned(4))) uint8_t ep0_buf[64];
 static __attribute__((aligned(4))) uint8_t ep2_buf[64];
@@ -148,7 +149,7 @@ static void build_sector(uint32_t lba, uint8_t out[512]) {
         uint32_t idx = c / CLUST_PER_SHOT;
         uint32_t c_in_shot = c % CLUST_PER_SHOT;
         if (idx < ss_count) {
-            uint32_t off = c_in_shot * 4096u + sec_in_c * 512u;
+            uint32_t off = c_in_shot * (CLUST_SECS * 512u) + sec_in_c * 512u;
             w25q_read_bytes(W25Q_SS_BASE + idx * W25Q_SS_STRIDE + off, out, 512u);
         }
     }
@@ -235,7 +236,14 @@ static void handle_cbw(const uint8_t *cbw) {
         default:
             sense_key = 0x07; sense_asc = 0x27; // Write Protected / Unsupported
             csw_status = 1;
-            send_csw();
+            if (cbw_data_len && (cbw[12] & 0x80u)) {
+                tx_rem = 0; cur_cnt = 0;
+                bot_state = BOT_DATA_IN;
+                U_UEP2_TX_LEN = 0;
+                U_UEP2_TX_CTRL = (U_UEP2_TX_CTRL & ~0x03u) | 0x00u;
+            } else {
+                send_csw();
+            }
             break;
     }
 }
