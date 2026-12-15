@@ -351,7 +351,7 @@ void gallery_run(const ui_t *u, uint16_t *band_px) {
                     dirty = true;
                 }
             }
-            if (count > 0 && (ks.down & GK_HOLD) && held >= 1000u && !long_done) {
+            if (sel > 0 && count > 0 && (ks.down & GK_HOLD) && held >= 1000u && !long_done) {
                 long_done = true;
                 if (confirm_delete(u, band_px, "TUM EKRAN GORUNTULERI")) {
                     w25q_delete_all();
