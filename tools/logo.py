@@ -69,6 +69,18 @@ def write_c(height):
     print("logo:", len(px), "bayt")
 
 
+def android_icon(height):
+    """Uyarlanabilir simgenin ön katmanı: 432x432 (108dp, xxxhdpi), logo 66dp güvenli alanın içinde."""
+    _, w, d = make(height)
+    im = Image.new("RGBA", (432, 432))
+    pos = ((432 - w.width) // 2, (432 - height) // 2 + 8)
+    im.paste("#58c8f8", pos, w)
+    im.paste("#f8fcf8", pos, d)
+    out = ROOT / "android/app/src/main/res/drawable-nodpi/ic_launcher_foreground.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    im.save(out, optimize=True)
+
+
 if __name__ == "__main__":
     write_c(136)
     _, w, d = make(860)
@@ -76,3 +88,5 @@ if __name__ == "__main__":
     im.paste("#58c8f8", mask=w)
     im.paste("#f8fcf8", mask=d)
     im.save(ROOT / "assets/logo.png")
+    android_icon(220)
+
