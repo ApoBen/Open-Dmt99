@@ -162,8 +162,9 @@ bool link_poll(const ui_t *u, uint32_t now_ms, uint16_t *band_px, link_cmd_t *ou
 }
 
 static uint32_t t_last_pad;
+static uint32_t t_last_ok; // son başarılı kol cevabı: 300 ms sessizlikte tuşlar bırakılır
 
-void link_reset_pad(void) { remote_pad = 0; t_last_pad = 0; }
+void link_reset_pad(void) { remote_pad = 0; t_last_pad = 0; t_last_ok = 0; }
 
 uint8_t link_poll_pad(void) {
     if (!link_ready) return 0;
@@ -178,7 +179,9 @@ uint8_t link_poll_pad(void) {
         rx_byte_inline(&p, 36000u) &&
         rx_byte_inline(&inv, 36000u) && (uint8_t)(p ^ inv) == 0xFFu) {
         remote_pad = p;
+        t_last_ok = now;
     }
     __asm__ volatile("csrsi mstatus, 8");
+    if ((uint32_t)(now - t_last_ok) >= 300u) remote_pad = 0; // bağlantı koptu: takılı kalmasın
     return remote_pad;
 }

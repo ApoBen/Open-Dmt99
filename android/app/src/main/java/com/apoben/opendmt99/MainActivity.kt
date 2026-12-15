@@ -295,6 +295,15 @@ fun OpenDmt99App(physPadMask: Int = 0) {
         val mask = physPadMask or virtPadMask
         if (useBle) bleClient.sendPad(mask) else wifi.sendPad(wifiIp.trim(), mask)
     }
+    // Bağlantı koptuğunda kolu bırak: cihazda takılı kalan tuş olmasın (en iyi çaba, hata yok sayılır)
+    val linkWasUp = remember { mutableStateOf(false) }
+    LaunchedEffect(connected) {
+        if (connected) linkWasUp.value = true
+        else if (linkWasUp.value) {
+            linkWasUp.value = false
+            if (useBle) bleClient.sendPad(0) else wifi.sendPad(wifiIp.trim(), 0)
+        }
+    }
 
     fun closeConsole() {
         consoleOpen = false
