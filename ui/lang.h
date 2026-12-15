@@ -46,6 +46,9 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(THEME_PAPER, "Kağıt", "Paper") \
     X(THEME_ORANGE, "Turuncu", "Orange") \
     X(THEME_GREEN, "Yeşil", "Green") \
+    X(STYLE, "Stil", "Style") \
+    X(STYLE_CLASSIC, "Klasik", "Classic") \
+    X(STYLE_MATERIAL, "Material", "Material") \
     X(FONT, "Yazı tipi", "Font") \
     X(FONT_WALCF, "walcf", "walcf") \
     X(FONT_DAECER, "daecer", "daecer") \
@@ -64,6 +67,7 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(VIEW_MAIN, "Sade", "Simple") \
     X(VIEW_LIST, "Mod listeli", "Mode list") \
     X(VIEW_GRAPH, "Grafik", "Graph") \
+    X(VIEW_BIG, "Büyük", "Large") \
     X(RES_CODE, "Direnç rengi", "Resistor code") \
     X(AHOLD_TIME, "Oto-Tut süresi", "Auto-hold time") \
     X(SEC, "sn", "s") \

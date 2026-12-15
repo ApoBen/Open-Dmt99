@@ -123,6 +123,7 @@ static void change(settings_t *s, int sel, int d) {
     switch (sel) {
     case MI_LANG: s->lang = wrap(s->lang, d, LANG_N); break;
     case MI_THEME: s->theme = wrap(s->theme, d, THEME_N); break;
+    case MI_STYLE: s->style = wrap(s->style, d, STYLE_N); break;
     case MI_FONT: s->font = wrap(s->font, d, FONT_N); break;
     case MI_BRIGHT: s->brightness = (uint8_t)(b < 10 ? 10 : b > 100 ? 100 : b); break;
     case MI_OFF:

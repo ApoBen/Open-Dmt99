@@ -64,6 +64,7 @@ int main(void) {
     assert(!ui_key(&u, KEY_OK) && u.screen == SCR_MENU && u.sel == 0);
     assert(ui_key(&u, KEY_RIGHT) && u.set.lang == 1); assert(ui_key(&u, KEY_RIGHT) && u.set.lang == 0);
     assert(!ui_key(&u, KEY_DOWN) && u.sel == MI_THEME); assert(ui_key(&u, KEY_LEFT) && u.set.theme == THEME_N - 1); ui_key(&u, KEY_RIGHT); assert(u.set.theme == 0);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_STYLE && ui_key(&u, KEY_RIGHT) && u.set.style == 1 && ui_key(&u, KEY_RIGHT) && u.set.style == 0);
     ui_key(&u, KEY_DOWN); assert(ui_key(&u, KEY_RIGHT) && u.set.font == 1);
     ui_key(&u, KEY_DOWN); for (int i = 0; i < 3; i++) assert(ui_key(&u, KEY_RIGHT));
     assert(u.set.brightness == 100 && !ui_key(&u, KEY_RIGHT) && u.set.brightness == 100); // sonda durur
@@ -73,7 +74,7 @@ int main(void) {
     ui_key(&u, KEY_DOWN); ui_key(&u, KEY_LEFT); assert(u.set.start_last == 0);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_SPLASH && ui_key(&u, KEY_LEFT) && u.set.splash == SPLASH_CUSTOM && ui_key(&u, KEY_RIGHT) && u.set.splash == 0);
     ui_key(&u, KEY_DOWN); ui_key(&u, KEY_LEFT); assert(u.sel == MI_BUZZER && u.set.buzzer == 0);
-    ui_key(&u, KEY_DOWN); assert(u.sel == MI_VIEW && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_LIST && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_GRAPH && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_MAIN);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_VIEW && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_LIST && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_GRAPH && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_BIG && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_MAIN);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_RES_CODE && ui_key(&u, KEY_RIGHT) && u.set.res_code == 1 && ui_key(&u, KEY_LEFT) && u.set.res_code == 0);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_AHOLD && u.set.ahold_s == 1 && ui_key(&u, KEY_RIGHT) && u.set.ahold_s == 2 && ui_key(&u, KEY_LEFT) && ui_key(&u, KEY_LEFT) && u.set.ahold_s == 5 && ui_key(&u, KEY_RIGHT) && u.set.ahold_s == 1);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_WIFI && ui_key(&u, KEY_LEFT) && u.set.wifi_en == 0 && ui_key(&u, KEY_RIGHT) && u.set.wifi_en == 1);

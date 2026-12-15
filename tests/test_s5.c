@@ -13,7 +13,8 @@ int main(void) {
     u.sel = 0;
     ui_t k = u; uint16_t *a; // her ayar ekranda görünür
 #define CHG(field, v) a = shot(24); u.set.field = v; assert(!same(a, shot(24))); u = k
-    CHG(lang, 1); CHG(theme, 1); CHG(font, 1); CHG(brightness, 40); CHG(off_min, 0); CHG(off_min, 30); CHG(start_last, 0); CHG(splash, 1); CHG(buzzer, 0); CHG(view, 1);
+    CHG(lang, 1); CHG(theme, 1); CHG(style, 1); CHG(font, 1); CHG(brightness, 40); CHG(off_min, 0); CHG(off_min, 30); CHG(start_last, 0); CHG(splash, 1); CHG(buzzer, 0);
+    u.sel = MI_VIEW; k = u; CHG(view, 1); // satır 9'dan sonra kaydırmalı, seçili olmalı
     u.sel = MI_INFO; k = u;
     CHG(wifi_en, 0); CHG(ble_en, 0);
     u.screen = SCR_CHARGE; assert(same(shot(24), shot(240)));
