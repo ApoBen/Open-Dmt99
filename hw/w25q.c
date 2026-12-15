@@ -136,6 +136,10 @@ static void meta_load(ss_meta_t *m) {
     m->used_mask &= 0x0000FFFFFFFFFFFFULL;
 }
 
+void w25q_set_read(uint32_t off, uint8_t *buf, uint32_t len) { w25q_read_bytes(W25Q_SET_BASE + off, buf, len); }
+void w25q_set_erase(void) { if (w25q_ok) w25q_erase_4k(W25Q_SET_BASE); }
+void w25q_set_write(uint32_t off, const uint8_t *buf, uint32_t len) { if (w25q_ok) w25q_prog_page(W25Q_SET_BASE + off, buf, len); }
+
 void w25q_read_bytes(uint32_t addr, uint8_t *buf, uint32_t len) {
     if (!w25q_ok) {
         for (uint32_t i = 0; i < len; i++) buf[i] = 0;

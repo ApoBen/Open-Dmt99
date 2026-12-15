@@ -43,5 +43,17 @@ int main(void) {
     store_sim[last * SETTINGS_SIZE + 5] ^= 0x55;
     assert(store_load(&o) && memcmp(&o, &prev, sizeof o) == 0);
 
+    // Eski dahili sayfadaki ayar, yeni bellek boşken bir kez taşınır
+    memset(store_sim, 0xFF, sizeof store_sim);
+    memset(store_legacy_sim, 0xFF, sizeof store_legacy_sim);
+    settings_default(&s); s.theme = 2; s.style = 1;
+    uint8_t pk[SETTINGS_SIZE];
+    settings_pack(&s, pk);
+    memcpy(store_legacy_sim, pk, SETTINGS_SIZE);
+    store_writes = 0;
+    assert(store_load(&o) && memcmp(&o, &s, sizeof o) == 0 && store_writes == 1);
+    assert(memcmp(store_sim, pk, SETTINGS_SIZE) == 0);
+    assert(store_load(&o) && store_writes == 1); // ikinci açılışta tekrar yazmaz
+
     puts("test_store OK");
 }

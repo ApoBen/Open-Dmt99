@@ -13,6 +13,10 @@ _Static_assert(STORE_PAGE % SETTINGS_SIZE == 0, "slot boyutu sayfaya tam bolunme
 uint8_t store_sim[STORE_PAGE];
 uint32_t store_erases, store_writes;
 
+uint8_t store_legacy_sim[STORE_PAGE];
+static void legacy_read(uint32_t off, uint8_t out[SETTINGS_SIZE]) {
+    memcpy(out, store_legacy_sim + off, SETTINGS_SIZE);
+}
 static void flash_read(uint32_t off, uint8_t out[SETTINGS_SIZE]) {
     memcpy(out, store_sim + off, SETTINGS_SIZE);
 }
@@ -31,77 +35,30 @@ static bool flash_write(uint32_t off, const uint8_t in[SETTINGS_SIZE]) {
 #include "io.h"
 #include "sys.h"
 
-#define FLASH_R  0x40022000u
-enum { F_KEYR = 0x04, F_STATR = 0x0C, F_CTLR = 0x10, F_ADDR = 0x14 };
+#include "w25q.h"
 
-static bool flash_wait(void) {
-    for (uint32_t i = 0; i < 400000u; i++) {
-        if (!(rd(FLASH_R + F_STATR) & 1u)) return true;
-    }
-    return false;
-}
-static uint32_t irq_off(void) {
-    uint32_t m;
-    __asm__ volatile("csrrci %0, mstatus, 8" : "=r"(m));
-    return m;
-}
-static void irq_restore(uint32_t m) {
-    if (m & 8u) __asm__ volatile("csrsi mstatus, 8");
-}
-static void flash_unlock(void) {
-    if (rd(FLASH_R + F_CTLR) & 0x80u) {
-        wr(FLASH_R + F_KEYR, 0x45670123u);
-        wr(FLASH_R + F_KEYR, 0xCDEF89ABu);
-    }
-}
-static void flash_lock(void) {
-    wr(FLASH_R + F_CTLR, 0x8080u); // LOCK + FLOCK, işlem bitleri sıfır
-}
-void store_flash_reset(void) { flash_lock(); } // önyükleyici kilidi açık bırakıp atlıyor
-static void flash_read(uint32_t off, uint8_t out[SETTINGS_SIZE]) {
+// Ayarlar W25Q'da: dahili Flash sayfa silmesi önyükleyiciyi (0x08000000) iki kez sildi.
+#define FLASH_R  0x40022000u
+void store_flash_reset(void) { wr(FLASH_R + 0x10u, 0x8080u); } // LOCK + FLOCK: önyükleyici kilidi açık bırakıp atlıyor
+static void legacy_read(uint32_t off, uint8_t out[SETTINGS_SIZE]) { // eski dahili sayfa, yalnız okunur
     const volatile uint8_t *p = (const volatile uint8_t *)(uintptr_t)(STORE_ADDR + off);
     for (uint32_t i = 0; i < SETTINGS_SIZE; i++) out[i] = p[i];
 }
+static void flash_read(uint32_t off, uint8_t out[SETTINGS_SIZE]) { w25q_set_read(off, out, SETTINGS_SIZE); }
 static bool flash_erase(void) {
     sys_feed();
-    uint32_t m = irq_off();
-    flash_unlock();
-    bool ok = flash_wait();
-    if (ok) {
-        wr(FLASH_R + F_STATR, 0x34u); // eski bayrakları temizle
-        wr(FLASH_R + F_CTLR, 2u); // yalnız PER: kalıntı bit (FTER/BER32/MER) silmeyi büyütmesin
-        wr(FLASH_R + F_ADDR, STORE_ADDR);
-        wr(FLASH_R + F_CTLR, rd(FLASH_R + F_CTLR) | 0x40u); // STRT
-        ok = flash_wait();
-        wr(FLASH_R + F_CTLR, rd(FLASH_R + F_CTLR) & ~2u);
-        wr(FLASH_R + F_STATR, 0x20u); // EOP
-    }
-    flash_lock();
-    irq_restore(m);
-    sys_feed();
-    return ok;
+    w25q_set_erase();
+    uint8_t b[SETTINGS_SIZE];
+    flash_read(0, b);
+    for (int i = 0; i < SETTINGS_SIZE; i++) if (b[i] != 0xFF) return false;
+    return true;
 }
 static bool flash_write(uint32_t off, const uint8_t in[SETTINGS_SIZE]) {
     if (off + SETTINGS_SIZE > STORE_PAGE) return false;
-    sys_feed();
-    uint32_t m = irq_off();
-    flash_unlock();
-    bool ok = flash_wait();
-    if (ok) {
-        wr(FLASH_R + F_STATR, 0x34u);
-        wr(FLASH_R + F_CTLR, 1u); // yalnız PG
-        for (uint32_t i = 0; i < SETTINGS_SIZE && ok; i += 2) {
-            uint16_t hw = (uint16_t)(in[i] | ((uint16_t)in[i + 1] << 8));
-            *(volatile uint16_t *)(uintptr_t)(STORE_ADDR + off + i) = hw;
-            ok = flash_wait();
-        }
-        wr(FLASH_R + F_CTLR, rd(FLASH_R + F_CTLR) & ~1u);
-        wr(FLASH_R + F_STATR, 0x20u);
-    }
-    flash_lock();
-    irq_restore(m);
-    sys_feed();
-    return ok;
+    w25q_set_write(off, in, SETTINGS_SIZE);
+    uint8_t b[SETTINGS_SIZE];
+    flash_read(off, b);
+    return memcmp(b, in, SETTINGS_SIZE) == 0;
 }
 #endif
 
@@ -114,17 +71,23 @@ static bool is_erased(const uint8_t b[SETTINGS_SIZE]) {
     return all_ff || all_ch32;
 }
 
-bool store_load(settings_t *s) {
+static bool scan(void (*rd_slot)(uint32_t, uint8_t *), settings_t *s) {
     uint8_t buf[SETTINGS_SIZE];
     settings_t tmp;
     bool found = false;
     for (uint32_t i = 0; i < STORE_SLOTS; i++) {
-        flash_read(i * SETTINGS_SIZE, buf);
+        rd_slot(i * SETTINGS_SIZE, buf);
         if (is_erased(buf)) break;
         if (settings_unpack(&tmp, buf)) { *s = tmp; found = true; }
     }
-    if (!found) settings_default(s);
     return found;
+}
+
+bool store_load(settings_t *s) {
+    if (scan(flash_read, s)) return true;
+    if (scan(legacy_read, s)) { store_save(s); return true; } // eski dahili sayfadan bir kez taşı
+    settings_default(s);
+    return false;
 }
 
 bool store_save(const settings_t *s) {
