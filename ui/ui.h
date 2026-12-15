@@ -53,6 +53,7 @@ void ui_init(ui_t *u, const settings_t *s);
 void ui_feed(ui_t *u, const reading_t *r, uint32_t now_ms);
 void ui_charging(ui_t *u, bool on);
 bool ui_key(ui_t *u, int key);    // true: ayar değişti, kaydedilmeli
+bool ui_remote(ui_t *u, uint8_t key, uint8_t val); // uzaktan ayar komutu; true: kabul edildi, kaydedilmeli
 int ui_busy(const ui_t *u, uint32_t now_ms);  // kaç saniyedir ölçüyor; ölçmüyorsa veya veri bayatsa -1
 bool ui_short(const ui_t *u, uint32_t now_ms);
 bool ui_hv(const ui_t *u, uint32_t now_ms);                         // yüksek voltaj uyarısı (>=60V DC / >=30V AC)

@@ -167,6 +167,26 @@ bool ui_key(ui_t *u, int key) {
     return false;
 }
 
+// Uzaktan komut: yalnızca ayar anahtarları. Mod (1), parlaklık (3) ve tut/REL (6) donanım veya
+// main.c durumu gerektirdiği için hw/main.c'de kalır. true: ayar kabul edildi (kaydet, yeniden çiz).
+bool ui_remote(ui_t *u, uint8_t key, uint8_t val) {
+    settings_t *s = &u->set;
+    if (key == 2 && val < THEME_N) s->theme = val;
+    else if (key == 4) s->buzzer = val ? 1 : 0;
+    else if (key == 5) s->wifi_en = val ? 1 : 0;
+    else if (key == 7 && val < 2) s->lang = val;
+    else if (key == 8 && val < 2) s->font = val;
+    else if (key == 9 && (val == 0 || val == 5 || val == 15 || val == 30)) s->off_min = val;
+    else if (key == 10) s->start_last = val ? 1 : 0;
+    else if (key == 11 && val < SPLASH_N) s->splash = val;
+    else if (key == 12 && val < VIEW_N) s->view = val;
+    else if (key == 13) s->ble_en = val ? 1 : 0;
+    else if (key == 14 && val >= 1 && val <= 5) s->ahold_s = val;
+    else if (key == 15 && val < STYLE_N) s->style = val;
+    else return false;
+    return true;
+}
+
 int ui_busy(const ui_t *u, uint32_t now) {
     if (stale(u, now) || u->r.st != RD_BUSY) return -1;
     return (int)((uint32_t)(now - u->t_busy) / 1000);

@@ -365,37 +365,17 @@ int main(void) {
         if (u.screen != SCR_CHARGE && link_poll(&u, t, band_px, &lc)) {
             if (lc.key == 1 && (lc.val == ID_AUTO || lc.val == ID_CONT || (lc.val >= 0x09 && lc.val <= 0x16))) {
                 request(lc.val);
-            } else if (lc.key == 2 && lc.val < THEME_N) {
-                u.set.theme = lc.val; store_save(&u.set); force_redraw = true;
             } else if (lc.key == 3) {
                 uint8_t b = (uint8_t)((lc.val / 10u) * 10u);
                 if (b < 10) b = 10;
                 if (b > 100) b = 100;
                 u.set.brightness = b; bl_set(b); store_save(&u.set);
-            } else if (lc.key == 4) {
-                u.set.buzzer = lc.val ? 1 : 0; store_save(&u.set);
-            } else if (lc.key == 5) {
-                u.set.wifi_en = lc.val ? 1 : 0; store_save(&u.set);
             } else if (lc.key == 6) {
                 if (lc.val == 1) { if (have_last) { hold = !hold; if (hold) ui_ahold_set(&u, false); } }
                 else if (lc.val == 2) ui_rel_toggle(&u, t);
                 else if (lc.val == 3) { hold = false; ui_ahold_set(&u, u.ahold_st == 0); }
-            } else if (lc.key == 7 && lc.val < 2) {
-                u.set.lang = lc.val; store_save(&u.set); force_redraw = true;
-            } else if (lc.key == 8 && lc.val < 2) {
-                u.set.font = lc.val; store_save(&u.set); force_redraw = true;
-            } else if (lc.key == 9 && (lc.val == 0 || lc.val == 5 || lc.val == 15 || lc.val == 30)) {
-                u.set.off_min = lc.val; store_save(&u.set);
-            } else if (lc.key == 10) {
-                u.set.start_last = lc.val ? 1 : 0; store_save(&u.set);
-            } else if (lc.key == 11 && lc.val < 3) {
-                u.set.splash = lc.val; store_save(&u.set);
-            } else if (lc.key == 12 && lc.val < 3) {
-                u.set.view = lc.val; store_save(&u.set); force_redraw = true;
-            } else if (lc.key == 13) {
-                u.set.ble_en = lc.val ? 1 : 0; store_save(&u.set);
-            } else if (lc.key == 14 && lc.val >= 1 && lc.val <= 5) {
-                u.set.ahold_s = lc.val; store_save(&u.set);
+            } else if (ui_remote(&u, lc.key, lc.val)) {
+                store_save(&u.set); force_redraw = true;
             }
             need_draw = true;
         }

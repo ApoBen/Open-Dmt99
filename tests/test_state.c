@@ -138,5 +138,15 @@ int main(void) {
     ui_ahold_set(&u, true); u.set.ahold_s = 3; feed(r5, 8000);
     assert(!ui_ahold_feed(&u, &r5, 8000) && !ui_ahold_feed(&u, &r5, 10900) && ui_ahold_feed(&u, &r5, 11000)); // 3 sn ayarı
     ui_ahold_set(&u, false); assert(u.ahold_st == 0);
+
+    // uzaktan komut: bilinmeyen görünüm/tema yok sayılır, stil ve Büyük görünüm ayarlanır
+    ui_init(&u, &s);
+    assert(!ui_remote(&u, 12, 7) && u.set.view == s.view);
+    assert(ui_remote(&u, 12, VIEW_BIG) && u.set.view == VIEW_BIG);
+    assert(ui_remote(&u, 15, 1) && u.set.style == 1);
+    assert(!ui_remote(&u, 15, STYLE_N) && u.set.style == 1);
+    assert(!ui_remote(&u, 2, THEME_N) && u.set.theme == s.theme);
+    assert(ui_remote(&u, 14, 3) && u.set.ahold_s == 3 && !ui_remote(&u, 14, 0));
+    assert(!ui_remote(&u, 1, 0) && !ui_remote(&u, 6, 1) && !ui_remote(&u, 3, 50)); // main.c'de kalan anahtarlar
     puts("test_state OK");
 }
