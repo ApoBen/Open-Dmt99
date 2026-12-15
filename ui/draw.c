@@ -28,15 +28,21 @@ void dr_disc(const dc_t *d, int cx, int cy, int r, uint16_t c) {
     }
 }
 
-void dr_value(const dc_t *d, const font_t *f, int base, int right) {
-    char buf[12];
+void dr_value_parts(const dc_t *d, char buf[12], const char **unit, uint16_t *fg, uint16_t *ufg) {
     bool lat = ui_latched(d->u, d->now);
     bool hv = !lat && ui_hv(d->u, d->now);
     if (lat) ui_latched_fmt(d->u, buf);
     else ui_value(d->u, d->now, buf);
-    const char *unit = lat ? ui_unit(d->u->cap_hold.unit) : d->u->ahold_st == 2 ? ui_unit(d->u->ahold_val.unit) : (d->u->have ? ui_unit(d->u->r.unit) : "");
-    uint16_t fg = lat ? d->t->dim : hv ? d->t->warn : d->t->fg;
-    uint16_t ufg = lat ? d->t->dim : hv ? d->t->warn : d->t->acc;
+    *unit = lat ? ui_unit(d->u->cap_hold.unit) : d->u->ahold_st == 2 ? ui_unit(d->u->ahold_val.unit) : (d->u->have ? ui_unit(d->u->r.unit) : "");
+    *fg = lat ? d->t->dim : hv ? d->t->warn : d->t->fg;
+    *ufg = lat ? d->t->dim : hv ? d->t->warn : d->t->acc;
+}
+
+void dr_value(const dc_t *d, const font_t *f, int base, int right) {
+    char buf[12];
+    const char *unit;
+    uint16_t fg, ufg;
+    dr_value_parts(d, buf, &unit, &fg, &ufg);
     if (*unit) {
         dr_right(d, &d->f->u, right, base, unit, ufg, d->t->bg);
         right -= gfx_text_w(&d->f->u, unit) + 8;

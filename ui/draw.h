@@ -14,6 +14,7 @@ void dr_mid(const dc_t *d, const font_t *f, int cx, int base, const char *s, uin
 void dr_battery(const dc_t *d, int x, int y);
 void dr_disc(const dc_t *d, int cx, int cy, int r, uint16_t c);
 void dr_value(const dc_t *d, const font_t *f, int base, int right);      // büyük değer + birim
+void dr_value_parts(const dc_t *d, char buf[12], const char **unit, uint16_t *fg, uint16_t *ufg); // değer metni, birim, renkler (kilitli, HV)
 void dr_head(const dc_t *d, int x, int base, int bat_y, uint16_t bg);    // başlık, etkin değer, durum, pil
 // scr_*.c: zemin önceden t->bg ile boyanmıştır
 void scr_main(const dc_t *d);
