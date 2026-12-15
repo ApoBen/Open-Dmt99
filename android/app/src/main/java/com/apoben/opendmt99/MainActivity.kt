@@ -157,10 +157,10 @@ fun OpenDmt99App(physPadMask: Int = 0) {
     var connected by remember { mutableStateOf(false) }
 
     var reading by remember { mutableStateOf(MeterReading()) }
-    var savedStyle by remember { mutableIntStateOf(prefs.getInt("style", 0)) }
+    var savedStyle by remember { mutableIntStateOf(prefs.getInt("style", 1)) }
     var colorSrc by remember { mutableStateOf(prefs.getString("color_src", "device") ?: "device") }
-    // Stil: bağlıyken cihazdan, değilken son kaydedilen değerden
-    val material = (if (reading.hasCfg) reading.styleIdx else savedStyle) == 1
+    // Stil telefonda saklanır; cihazdan gelen değer onNewReading'de buraya eşitlenir
+    val material = savedStyle == 1
     val scheme = remember(material, colorSrc, reading.themeIdx) {
         dmtColorScheme(material, colorSrc == "wall" && Build.VERSION.SDK_INT >= 31, reading.themeIdx, context)
     }
@@ -534,6 +534,11 @@ fun OpenDmt99App(physPadMask: Int = 0) {
                         onPickOta = { ep ->
                             otaEndpoint = ep
                             otaPicker.launch("*/*")
+                        },
+                        style = savedStyle,
+                        onStyle = {
+                            savedStyle = it
+                            prefs.edit().putInt("style", it).apply()
                         },
                         colorSrc = colorSrc,
                         onColorSrc = {
@@ -1385,6 +1390,8 @@ private fun DeviceOtaTab(
     onProvisionWifi: (String, String) -> Unit,
     onRefreshStatus: () -> Unit,
     onPickOta: (String) -> Unit,
+    style: Int,
+    onStyle: (Int) -> Unit,
     colorSrc: String,
     onColorSrc: (String) -> Unit
 ) {
@@ -1581,8 +1588,9 @@ private fun DeviceOtaTab(
             SettingValueRow("Görünüm", viewNames[reading.viewIdx.coerceIn(0, 3)]) {
                 onSendCtrl(12, (reading.viewIdx + 1) % 4)
             }
-            SettingValueRow("Stil", styleNames[reading.styleIdx]) {
-                onSendCtrl(15, 1 - reading.styleIdx)
+            SettingValueRow("Stil", styleNames[style.coerceIn(0, 1)]) {
+                onStyle(1 - style)
+                onSendCtrl(15, 1 - style) // bağlı değilse gönderim düşer, bağlanınca cihazın değeri gelir
             }
             if (Build.VERSION.SDK_INT >= 31 && LocalMaterialStyle.current) {
                 SettingValueRow("Renk kaynağı", if (colorSrc == "wall") "Duvar kâğıdı" else "Cihaz teması") {
