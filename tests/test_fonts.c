@@ -22,8 +22,8 @@ static void need(const font_t *f, const char *s) {
     }
 }
 static void check(const fontset_t *F) {
-    const font_t *all[] = {&F->s, &F->m, &F->l, &F->u, &F->xl, &F->xxl};
-    for (int k = 0; k < 6; k++)
+    const font_t *all[] = {&F->s, &F->m, &F->l, &F->u, &F->xl, &F->xxl, &F->big};
+    for (int k = 0; k < 7; k++)
         for (int i = 0; i < all[k]->n; i++) {
             const glyph_t *g = &all[k]->g[i];
             assert(!i || g->cp > g[-1].cp);
@@ -49,9 +49,11 @@ static void check(const fontset_t *F) {
     need(all[4], "0123456789.-OL %DMT");
     assert(has(all[4], 0x10C45) && has(all[4], 0x10C07) && has(all[4], 0x10C3C) && has(all[4], 0x10C1C));
     need(all[5], "0123456789.-OL %");
-    for (int k = 0; k < 6; k++)
+    for (int k = 0; k < 7; k++)
         if (has(all[k], '0')) assert(gfx_text_w(all[k], "1111") == gfx_text_w(all[k], "8888"));
     assert(gfx_text_w(all[5], "-999.9") <= 240); // birime yer kalmalı
+    need(all[6], "0123456789.-OL %");
+    assert(gfx_text_w(all[6], "-8.888") <= 304); // Büyük görünüm: değer tek başına sığmalı
     for (const char *u[] = {"MHz", "kHz", "MΩ", "kΩ", "µA", "mA", "nF", "µF", "mF", "°C"}, **q = u; q < u + 10; q++)
         assert(gfx_text_w(all[5], "999.9") + 8 + gfx_text_w(all[3], *q) <= 300);
 }

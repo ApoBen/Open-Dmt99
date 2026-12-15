@@ -23,4 +23,5 @@ void scr_graph(const dc_t *d);
 void scr_menu(const dc_t *d);
 void scr_charge(const dc_t *d);
 void scr_info(const dc_t *d);
+void scr_big(const dc_t *d);
 #endif

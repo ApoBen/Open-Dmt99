@@ -10,8 +10,22 @@ TEXT = "".join(map(chr, range(32, 127))) + "çğıöşüÇĞİÖŞÜΩµ°"
 UNITS = "VAFHzCmkMnsµΩ%°"
 DIGITS = "0123456789.-OL %"
 LOGO = DIGITS + "DMT" + "\U00010C45\U00010C07\U00010C3C\U00010C1C"
+FAMILIES = ("walcf", "daecer")
+
+
+def big_size():
+    """"big" rakam yazısı: iki ailede de "-8.888" 304 pikselden dar kalan en büyük boyut."""
+    fits = [n for n in range(40, 200)
+            if all(round(ImageFont.truetype(str(ROOT / f"assets/{f}-Medium.ttf"), n,
+                                            layout_engine=ImageFont.Layout.BASIC).getlength("-8.888")) <= 304
+                   for f in FAMILIES)]
+    assert fits and fits[-1] < 199, "big boyutu aralığın dışında"
+    return max(fits)
+
+
 FONTS = [("s", 13, "Medium", TEXT), ("m", 16, "Medium", TEXT), ("l", 22, "Bold", TEXT),
-         ("u", 30, "Medium", UNITS), ("xl", 66, "Medium", LOGO), ("xxl", 78, "Medium", DIGITS)]
+         ("u", 30, "Medium", UNITS), ("xl", 66, "Medium", LOGO), ("xxl", 78, "Medium", DIGITS),
+         ("big", big_size(), "Medium", DIGITS)]
 
 
 def render(font, ch):
@@ -34,7 +48,7 @@ def rows(items, n):
 
 out = ["// SPDX-License-Identifier: GPL-3.0-or-later", "// tools/mkfont.py üretir, elle değiştirme.", '#include "fonts.h"']
 sets, total = [], 0
-for family in ("walcf", "daecer"):
+for family in FAMILIES:
     members = []
     for key, size, style, chars in FONTS:
         font = ImageFont.truetype(str(ROOT / f"assets/{family}-{style}.ttf"), size, layout_engine=ImageFont.Layout.BASIC)

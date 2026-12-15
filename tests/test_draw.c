@@ -75,5 +75,22 @@ int main(void) {
     r = (reading_t){RD_OK, 1235, 2, MD_VDC, UN_V, true, false, true}; ui_feed(&u, &r, 900);
     assert(same(shot(24), shot(240)));
     a = shot(24); assert(PX(4, 4) == themes[0].acc && PX(4, 50) == themes[0].pan && PX(100, 4) == themes[0].bg); free(a);
+    // Büyük ölçüm: en geniş değerler ve HV/HOLD/Oto-Tut/REL bantlı çizimde tam ekranla aynı
+    settings_default(&s); s.view = VIEW_BIG; ui_init(&u, &s); u.battery = 82;
+    reading_t big[] = {
+        {RD_OK, -8888, 3, MD_VDC, UN_V, true, false, false},   // -8.888 V
+        {RD_OL, 0, 0, MD_VDC, UN_V, true, false, false},       // OL
+        {RD_BUSY, 0, 0, MD_CAP, UN_UF, true, false, false},    // ----
+        {RD_OK, 6000, 2, MD_VDC, UN_V, true, true, false},     // 60.00 V, HV ve HOLD
+    };
+    for (int i = 0; i < 4; i++) {
+        ui_init(&u, &s); u.battery = 82; ui_feed(&u, &big[i], 900);
+        assert(same(shot(24), shot(240)));
+        a = shot(24); assert(count(themes[0].bg) > 20000); free(a);
+    }
+    ui_init(&u, &s); u.battery = 82; ui_feed(&u, &big[3], 900);
+    assert(count(themes[0].warn) > 0);
+    ui_init(&u, &s); u.battery = 82; ui_feed(&u, &big[0], 900); u.rel_on = true;
+    assert(same(shot(24), shot(240)));
     puts("test_draw OK");
 }
