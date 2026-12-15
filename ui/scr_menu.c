@@ -52,6 +52,7 @@ void scr_menu(const dc_t *d) {
     static const int lab[MI_N] = {STR_LANGUAGE, STR_THEME, STR_STYLE, STR_FONT, STR_BRIGHTNESS, STR_AUTO_OFF, STR_START_MODE, STR_SPLASH, STR_BUZZER, STR_VIEW, STR_RES_CODE, STR_AHOLD_TIME, STR_WIFI, STR_BLE, STR_GALLERY, STR_INFO};
     char buf[24];
     gfx_text(d->b, &d->f->l, 14, 22, S(STR_SETTINGS), T->fg, T->bg);
+    if (dr_material(d)) dr_card(d, 2, 30, 312, 206, T->sf1); // seçili satır bunun üstünde hap olur
     enum { VIS = 9, ROW_H = 22 };
     int first = 0;
     if (d->u->sel >= VIS) first = d->u->sel - VIS + 1;
@@ -109,6 +110,7 @@ void scr_charge(const dc_t *d) {
     const theme_t *T = d->t;
     int p = d->u->battery > 100 ? 100 : d->u->battery;
     char buf[8];
+    if (dr_material(d)) dr_card(d, 20, 24, 280, 206, T->sf1);
     dr_mid(d, &d->f->l, 160, 58, S(STR_CHARGING), T->fg, T->bg);
     dr_mid(d, &d->f->xl, 160, 124, pct(buf, p, d->u->set.lang), T->fg, T->bg);
     dr_mid(d, &d->f->l, 160, 190, S(STR_NO_MEASURE), T->warn, T->bg);

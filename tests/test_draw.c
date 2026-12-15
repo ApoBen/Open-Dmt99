@@ -34,6 +34,20 @@ static uint16_t *card_shot(int h) {
     }
     return o;
 }
+// Düşük ve dar şekiller (h < 2r, w < 2r): r kırpılır, çizim yalnızca dikdörtgen içinde kalır
+static uint16_t *small_shot(int bh) {
+    uint16_t *o = malloc(LCD_W * LCD_H * 2);
+    memset(o, 0xA5, LCD_W * LCD_H * 2);
+    dc_t d = {&u, NULL, &themes[0], &fontsets[0], 0};
+    for (int y = 0; y < LCD_H; y += bh) {
+        band_t b = {o + y * LCD_W, y, bh};
+        d.b = &b;
+        dr_card(&d, 20, 100, 60, 6, 0x1234);
+        dr_pill(&d, 200, 100, 80, 6, 0x4321);
+        dr_card(&d, 300, 150, 4, 6, 0x5555);
+    }
+    return o;
+}
 int main(void) {
     settings_t s; settings_default(&s);
     reading_t r = {RD_OK, 1235, 2, MD_VDC, UN_V, true, false, false};
@@ -111,6 +125,14 @@ int main(void) {
     assert(!memcmp(cf, c24, LCD_W * LCD_H * 2) && !memcmp(cf, k1, LCD_W * LCD_H * 2));
     assert(cf[30 * LCD_W + 20] == 0xA5A5 && cf[30 * LCD_W + 30] == 0x1234 && cf[40 * LCD_W + 200] == 0x4321);
     free(cf); free(c24); free(k1);
+    uint16_t *sf = small_shot(240), *s24 = small_shot(24), *s1 = small_shot(1);
+    assert(!memcmp(sf, s24, LCD_W * LCD_H * 2) && !memcmp(sf, s1, LCD_W * LCD_H * 2));
+    for (int i = 0; i < LCD_W * LCD_H; i++) if (sf[i] != 0xA5A5) { // yalnızca üç şeklin içi boyanmış olmalı
+        int x = i % LCD_W, y = i / LCD_W;
+        assert((y >= 100 && y < 106 && ((x >= 20 && x < 80) || (x >= 200 && x < 280))) || (y >= 150 && y < 156 && x >= 300 && x < 304));
+    }
+    assert(sf[103 * LCD_W + 50] == 0x1234 && sf[103 * LCD_W + 240] == 0x4321 && sf[152 * LCD_W + 302] == 0x5555);
+    free(sf); free(s24); free(s1);
     // her görünüm × iki stil × 9 tema × ekran: bantlı = tam ekran; Material Klasikten farklı
     reading_t mr[3] = {
         {RD_OK, 1235, 2, MD_VAC, UN_V, true, false, false},
