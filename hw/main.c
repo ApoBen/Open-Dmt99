@@ -375,7 +375,8 @@ int main(void) {
                 else if (lc.val == 2) ui_rel_toggle(&u, t);
                 else if (lc.val == 3) { hold = false; ui_ahold_set(&u, u.ahold_st == 0); }
             } else if (ui_remote(&u, lc.key, lc.val)) {
-                store_save(&u.set); force_redraw = true;
+                store_save(&u.set);
+                if (lc.key == 2 || lc.key == 7 || lc.key == 8 || lc.key == 12 || lc.key == 15) force_redraw = true;
             }
             need_draw = true;
         }
