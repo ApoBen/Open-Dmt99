@@ -93,6 +93,8 @@ BLE/Wi-Fi için dahili bir **ESP32-C3 SuperMini** eklemek isterseniz DMT-99 üze
   alt      pad 1  kare (GND) ────── GND
 ```
 
+<p align="center"><img src="docs/img/esp32-c3-baglanti.webp" width="420" alt="Kasası açılmış DMT-99: siyah bantla yalıtılmış ESP32-C3 SuperMini, 4 kabloyla SWD pedlerine bağlı"><br><sub>ESP32-C3 SuperMini bağlanmış hali: modül siyah bantla yalıtılmış, 4 kablo buzzer yanındaki SWD pedlerine lehimli.</sub></p>
+
 > Kare pad **GND**'dir. Güç vermeden önce `GND` ve `3V3`'ü multimetreyle doğrulayın; `3V3`/`GND` ters bağlanırsa ESP32-C3 yanar.
 
 > Wi-Fi bilgilerini derleme sırasında koda yazmak **gerekmez**. ESP32-C3'ü yükleyip Android uygulamasından BLE ile (`Open-DMT99`, GATT servisi `d9900001-0000-1000-8000-00805f9b34fb`) bağlanın ve **CİHAZ** sekmesinden Wi-Fi SSID/şifresini ESP32 Flash'ına kaydedin.
