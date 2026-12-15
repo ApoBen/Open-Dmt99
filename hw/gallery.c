@@ -6,6 +6,7 @@
 #include "w25q.h"
 #include "../game/nes.h"
 #include "../game/voltdoom.h"
+#include "../ui/draw.h"
 #include "../ui/fonts.h"
 #include "../ui/gfx.h"
 #include "../ui/lang.h"
@@ -195,6 +196,7 @@ static void draw_ss_list(const ui_t *u, uint16_t *band_px, const uint8_t *slots,
     for (int y = 0; y < LCD_H; y += BAND_H) {
         sys_feed();
         band_t b = {band_px, y, BAND_H};
+        dc_t d = {u, &b, T, F, 0}; // dr_pill yalnızca d->b ve d->u'yu kullanır
         gfx_rect(&b, 0, 0, LCD_W, LCD_H, T->bg);
         gfx_rect(&b, 0, 0, LCD_W, 30, T->pan);
         gfx_rect(&b, 0, 30, LCD_W, 1, T->line);
@@ -204,9 +206,11 @@ static void draw_ss_list(const ui_t *u, uint16_t *band_px, const uint8_t *slots,
             int i = first + r;
             int top = 36 + r * ROW_H;
             bool is_sel = (i == sel);
-            uint16_t bg = is_sel ? T->pan : T->bg;
+            bool mat = dr_material(&d);
+            uint16_t bg = is_sel ? (mat ? T->sf2 : T->pan) : T->bg;
             uint16_t fg = is_sel ? T->fg : T->dim;
-            if (is_sel) {
+            if (is_sel && mat) dr_pill(&d, 4, top + 1, 306, ROW_H - 2, T->sf2);
+            else if (is_sel) {
                 gfx_rect(&b, 0, top, 314, ROW_H, T->pan);
                 gfx_rect(&b, 0, top, 3, ROW_H, T->acc);
             }

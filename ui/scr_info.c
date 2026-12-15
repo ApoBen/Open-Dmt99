@@ -70,6 +70,7 @@ void scr_info(const dc_t *d) {
     char bat[8], up[24], *p;
 
     draw_emblem(d);
+    if (dr_material(d)) dr_card(d, 96, 28, 220, 172, T->sf1);
 
     gfx_text(d->b, &d->f->m, 102, 42, "Open-DMT99", T->acc, T->bg);
     gfx_rect(d->b, 102, 48, 208, 1, T->line);

@@ -23,7 +23,14 @@ void scr_graph(const dc_t *d) {
     const ui_t *u = d->u;
     band_t *b = d->b;
     char m[40], v[12];
-    gfx_rect(b, 0, 0, 320, 29, T->pan);
+    bool mat = dr_material(d);
+    if (mat) { // Material: üst şerit, grafik ve istatistik kartları
+        dr_card(d, 2, 2, 316, 26, T->sf1);
+        dr_card(d, 6, 128, 224, 104, T->sf1);
+        dr_card(d, 230, 128, 88, 104, T->sf2);
+    } else {
+        gfx_rect(b, 0, 0, 320, 29, T->pan);
+    }
     dr_head(d, 12, 21, 9, T->pan);
     dr_value(d, &F->xl, 98, 306);
     int sec = ui_busy(u, d->now);

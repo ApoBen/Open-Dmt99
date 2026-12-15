@@ -61,7 +61,8 @@ void scr_menu(const dc_t *d) {
         int top = 34 + r * ROW_H;
         bool sel = i == d->u->sel;
         uint16_t bg = sel ? T->pan : T->bg;
-        if (sel) {
+        if (sel && dr_material(d)) dr_pill(d, 4, top + 1, 306, ROW_H - 2, T->sf2);
+        else if (sel) {
             gfx_rect(d->b, 0, top, 314, ROW_H, T->pan);
             gfx_rect(d->b, 0, top, 3, ROW_H, T->acc);
         }
@@ -112,6 +113,11 @@ void scr_charge(const dc_t *d) {
     dr_mid(d, &d->f->xl, 160, 124, pct(buf, p, d->u->set.lang), T->fg, T->bg);
     dr_mid(d, &d->f->l, 160, 190, S(STR_NO_MEASURE), T->warn, T->bg);
     dr_mid(d, &d->f->m, 160, 216, S(STR_UNPLUG), T->dim, T->bg);
-    gfx_rect(d->b, 60, 144, 200, 6, T->pan);
-    gfx_rect(d->b, 60, 144, 2 * p, 6, T->acc);
+    if (dr_material(d)) {
+        dr_pill(d, 60, 142, 200, 10, T->sf2);
+        dr_pill(d, 60, 142, 2 * p, 10, T->acc);
+    } else {
+        gfx_rect(d->b, 60, 144, 200, 6, T->pan);
+        gfx_rect(d->b, 60, 144, 2 * p, 6, T->acc);
+    }
 }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "../ui/draw.h"
 #include "../ui/fonts.h"
 #include "../ui/lang.h"
 #include "../ui/theme.h"
@@ -20,6 +21,19 @@ static uint16_t *shot(int h) {
 }
 static int same(uint16_t *a, uint16_t *b) { int r = !memcmp(a, b, LCD_W * LCD_H * 2); free(a); free(b); return r; }
 static int count(uint16_t c) { uint16_t *a = shot(24); int n = 0; for (int i = 0; i < LCD_W * LCD_H; i++) n += a[i] == c; free(a); return n; }
+// dr_card ve dr_pill'i tek bir kart çizimiyle doğrudan çağırır (ekran verisi yok, yalnızca d->b kullanılır)
+static uint16_t *card_shot(int h) {
+    uint16_t *o = malloc(LCD_W * LCD_H * 2);
+    memset(o, 0xA5, LCD_W * LCD_H * 2);
+    dc_t d = {&u, NULL, &themes[0], &fontsets[0], 0};
+    for (int y = 0; y < LCD_H; y += h) {
+        band_t b = {o + y * LCD_W, y, h};
+        d.b = &b;
+        dr_card(&d, 20, 30, 120, 60, 0x1234);
+        dr_pill(&d, 160, 30, 100, 20, 0x4321);
+    }
+    return o;
+}
 int main(void) {
     settings_t s; settings_default(&s);
     reading_t r = {RD_OK, 1235, 2, MD_VDC, UN_V, true, false, false};
@@ -92,5 +106,25 @@ int main(void) {
     assert(count(themes[0].warn) > 0);
     ui_init(&u, &s); u.battery = 82; ui_feed(&u, &big[0], 900); u.rel_on = true;
     assert(same(shot(24), shot(240)));
+    // Material kart ve hap: bantlı çizim tam ekranla aynı, köşe pikseli arka planda kalır
+    uint16_t *cf = card_shot(240), *c24 = card_shot(24), *k1 = card_shot(1);
+    assert(!memcmp(cf, c24, LCD_W * LCD_H * 2) && !memcmp(cf, k1, LCD_W * LCD_H * 2));
+    assert(cf[30 * LCD_W + 20] == 0xA5A5 && cf[30 * LCD_W + 30] == 0x1234 && cf[40 * LCD_W + 200] == 0x4321);
+    free(cf); free(c24); free(k1);
+    // her görünüm × iki stil × 9 tema × ekran: bantlı = tam ekran; Material Klasikten farklı
+    reading_t mr[3] = {
+        {RD_OK, 1235, 2, MD_VAC, UN_V, true, false, false},
+        {RD_OK, 6000, 2, MD_VDC, UN_V, true, true, false},   // HV ve HOLD
+        {RD_OK, 1, 0, MD_LIVE, UN_NONE, false, false, false},
+    };
+    for (int st = 0; st < STYLE_N; st++) for (int th = 0; th < THEME_N; th++) for (int v = 0; v < VIEW_N; v++)
+        for (int sc = 0; sc < 5; sc++) for (int i = 0; i < 3; i++) {
+            settings_default(&s); s.style = (uint8_t)st; s.theme = (uint8_t)th; s.view = (uint8_t)v;
+            ui_init(&u, &s); u.battery = 82; ui_feed(&u, &mr[i], 900); u.screen = (uint8_t)sc;
+            assert(same(shot(24), shot(240)));
+        }
+    settings_default(&s); s.view = VIEW_MAIN; ui_init(&u, &s); u.battery = 82; ui_feed(&u, &mr[1], 900);
+    uint16_t *kl = shot(24); s.style = STYLE_MATERIAL; ui_init(&u, &s); u.battery = 82; ui_feed(&u, &mr[1], 900);
+    uint16_t *ms = shot(24); assert(memcmp(kl, ms, LCD_W * LCD_H * 2) != 0); free(kl); free(ms);
     puts("test_draw OK");
 }

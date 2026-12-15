@@ -36,7 +36,14 @@ void scr_list(const dc_t *d) {
     };
     const int side_w = 84;
     const int row_h = 40;
-    gfx_rect(d->b, 0, 0, side_w, LCD_H, T->pan);
+    bool mat = dr_material(d);
+    if (mat) { // Material: yan panel, değer alanı ve alt istatistik kartları
+        dr_card(d, 4, 4, side_w - 8, LCD_H - 8, T->sf1);
+        dr_card(d, side_w + 8, 34, LCD_W - side_w - 16, 144, T->sf1);
+        dr_card(d, side_w + 8, 186, LCD_W - side_w - 16, 50, T->sf2);
+    } else {
+        gfx_rect(d->b, 0, 0, side_w, LCD_H, T->pan);
+    }
 
     uint8_t cur = norm_mode(u->r.mode);
     int idx = -1;
@@ -52,7 +59,10 @@ void scr_list(const dc_t *d) {
         int top = r * row_h;
         uint16_t bg = act ? T->acc : T->pan;
         uint16_t fg = act ? T->bg : T->dim;
-        if (act) gfx_rect(d->b, 0, top, side_w, row_h, T->acc);
+        if (act) {
+            if (mat) dr_pill(d, 8, top + 4, side_w - 16, row_h - 8, T->acc);
+            else gfx_rect(d->b, 0, top, side_w, row_h, T->acc);
+        }
         gfx_text(d->b, &F->m, 12, top + 26, S(labels[mi]), fg, bg);
     }
 
@@ -66,7 +76,8 @@ void scr_list(const dc_t *d) {
         : (u->r.mode == MD_VAC || u->r.mode == MD_AAC) ? STR_TRMS
         : u->r.autorange ? STR_AUTORANGE : STR_MANUAL;
     uint16_t stc = hv ? T->warn : (u->ahold_st || u->rel_on) ? T->acc : T->dim;
-    gfx_text(d->b, &F->s, side_w + 12, 25, S(st_id), stc, T->bg);
+    if (mat) dr_tag(d, &F->s, side_w + 12, 25, S(st_id), hv);
+    else gfx_text(d->b, &F->s, side_w + 12, 25, S(st_id), stc, T->bg);
     dr_battery(d, 284, 14);
 
     // Sağ orta: büyük değer + altında birim
@@ -92,7 +103,7 @@ void scr_list(const dc_t *d) {
         dr_mid(d, &F->l, side_w + (LCD_W - side_w) / 2, 219, S(STR_SHORT), T->bg, T->warn);
         return;
     }
-    gfx_rect(d->b, side_w + 12, 184, LCD_W - side_w - 24, 1, T->line);
+    if (!mat) gfx_rect(d->b, side_w + 12, 184, LCD_W - side_w - 24, 1, T->line);
     strcpy(v, "--");
     if (u->n) ui_fmt4(u->min4, u->r.decimals, v);
     gfx_text(d->b, &F->s, side_w + 12, 204, S(STR_MIN), T->dim, T->bg);

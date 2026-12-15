@@ -85,6 +85,8 @@ void scr_main(const dc_t *d) {
     const fontset_t *F = d->f;
     const ui_t *u = d->u;
     char m[40], v[12];
+    bool mat = dr_material(d);
+    if (mat) dr_card(d, 6, 36, 308, 140, T->sf1);
     dr_head(d, 14, 25, 14, T->bg);
     dr_value(d, &F->xxl, 142, 306);
     int sec = ui_busy(u, d->now);
@@ -99,7 +101,8 @@ void scr_main(const dc_t *d) {
         dr_mid(d, &F->l, 160, 219, S(STR_SHORT), T->bg, T->warn);
         return;
     }
-    gfx_rect(d->b, 14, 184, 292, 1, T->line);
+    if (mat) dr_card(d, 6, 186, 308, 50, T->sf2);
+    else gfx_rect(d->b, 14, 184, 292, 1, T->line);
     bool is_curr = u->r.mode == MD_ADC || u->r.mode == MD_AAC;
     int ids[3] = {STR_MIN, is_curr ? STR_MAH : STR_AVG, STR_MAX};
     for (int i = 0; i < 3; i++) {
