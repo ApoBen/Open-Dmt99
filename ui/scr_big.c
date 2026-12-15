@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "draw.h"
 
+// Alt satır etiketi: x metnin sol kenarı (Material'de hap bu kenarın 8 px solunda); alert: uyarı rengi
+static void big_tag(const dc_t *d, int x, int id, bool alert) {
+    if (dr_material(d)) dr_tag(d, &d->f->m, x, 232, S(id), alert);
+    else gfx_text(d->b, &d->f->m, x, 232, S(id), alert ? d->t->warn : d->t->acc, d->t->bg);
+}
+
 // Büyük ölçüm: değer yatay ve dikey ortalı, birimi altında; alt satır kip durumunu gösterir.
 void scr_big(const dc_t *d) {
     const theme_t *T = d->t;
@@ -27,11 +33,16 @@ void scr_big(const dc_t *d) {
     if (neg) gfx_text(d->b, &F->xl, x, base - dt + dh / 2 + mt - mh / 2, "-", fg, T->bg); // eksi, rakam ortasına hizalı
     gfx_text(d->b, &F->big, x + mw, base, digits, fg, T->bg);
     if (*unit) dr_mid(d, &F->l, 160, top + dh + 10 + ut, unit, ufg, T->bg);
-    // Alt satır: dr_head ile aynı öncelik (HV, Oto-Tut, REL, HOLD)
+    // Alt satır: kısa devre (SHORT) ve dr_head ile aynı öncelikteki durum (HV, Oto-Tut, REL, HOLD) yan yana, ortalı
     if (u->have) {
-        bool hv = ui_hv(u, d->now);
+        bool hv = ui_hv(u, d->now), sh = ui_short(u, d->now);
         int id = hv ? STR_HV : u->ahold_st ? STR_AHOLD : u->rel_on ? STR_REL : u->r.hold ? STR_HOLD : -1;
-        if (id >= 0 && dr_material(d)) dr_tag(d, &F->m, 160 - gfx_text_w(&F->m, S(id)) / 2, 232, S(id), hv);
-        else if (id >= 0) dr_mid(d, &F->m, 160, 232, S(id), hv ? T->warn : T->acc, T->bg);
+        int pad = dr_material(d) ? 16 : 0;           // Material hap: metnin iki yanında 8 px
+        int ws = sh ? gfx_text_w(&F->m, S(STR_SHORT)) + pad : 0;
+        int wi = id >= 0 ? gfx_text_w(&F->m, S(id)) + pad : 0;
+        int gap = ws && wi ? 12 : 0;
+        int x = 160 - (ws + gap + wi) / 2;
+        if (sh) big_tag(d, x + pad / 2, STR_SHORT, true);
+        if (id >= 0) big_tag(d, x + ws + gap + pad / 2, id, hv);
     }
 }
