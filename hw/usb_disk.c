@@ -54,6 +54,7 @@ enum { BOT_CBW = 0, BOT_DATA_IN, BOT_DATA_OUT, BOT_CSW };
 static uint8_t  bot_state, csw_status, sense_key, sense_asc, ss_count;
 static uint8_t  ss_slots[W25Q_SS_SLOTS];
 static w25q_nes_entry_t nes_tbl[W25Q_NES_SLOTS];
+#define SS_FAT_DATE ((uint16_t)(((2001u - 1980u) << 9) | (5u << 5) | 20u)) // 0x2AB4
 static uint8_t  nes_map[W25Q_NES_SLOTS], nes_cnt;
 static int8_t   nes_wr_slot;
 static uint32_t nes_wr_base_lba;
@@ -153,6 +154,9 @@ static void build_sector(uint32_t lba, uint8_t out[512]) {
                     d[6] = (uint8_t)('0' + (num / 10u) % 10u);
                     d[7] = (uint8_t)('0' + num % 10u);
                     d[11] = 0x00; // Silinebilir
+                    // Tarih 20.05.2001 (cihazda saat yok; 0 = 1980 görünüyordu): oluşturma, erişim, değiştirme
+                    d[16] = d[18] = d[24] = (uint8_t)SS_FAT_DATE;
+                    d[17] = d[19] = d[25] = (uint8_t)(SS_FAT_DATE >> 8);
                     uint16_t cl = (uint16_t)(2u + idx * CLUST_PER_SHOT);
                     d[26] = (uint8_t)cl; d[27] = (uint8_t)(cl >> 8);
                     uint32_t sz = W25Q_SS_BMP_BYTES;

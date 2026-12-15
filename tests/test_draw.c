@@ -120,6 +120,27 @@ int main(void) {
     assert(count(themes[0].warn) > 0);
     ui_init(&u, &s); u.battery = 82; ui_feed(&u, &big[0], 900); u.rel_on = true;
     assert(same(shot(24), shot(240)));
+    // kısa devre (diyot 0.002 V): alt satırda uyarı rengi var; HOLD ile birlikte iki etiket de görünür, bantlı = tam ekran
+    for (int st = 0; st < STYLE_N; st++) for (int hold = 0; hold < 2; hold++) {
+        reading_t sr = {RD_OK, 2, 3, MD_DIODE, UN_V, false, hold != 0, false};
+        settings_default(&s); s.view = VIEW_BIG; s.style = (uint8_t)st; ui_init(&u, &s); u.battery = 82; ui_feed(&u, &sr, 900);
+        assert(same(shot(24), shot(240)));
+        a = shot(24);
+        int warn_low = 0, acc_low = 0;
+        for (int y = 216; y < 240; y++) for (int x = 0; x < LCD_W; x++) {
+            warn_low += a[y * LCD_W + x] == themes[0].warn;
+            acc_low += a[y * LCD_W + x] == themes[0].acc;
+        }
+        assert(warn_low > 0 && (acc_low > 0) == hold);
+        free(a);
+    }
+    // SHORT ve en uzun durum etiketi (HOLD/REL/Oto-Tut) her dil ve fontta 320 px'e sığar (Material hap payı dahil)
+    for (int l = 0; l < LANG_N; l++) for (int f = 0; f < FONT_N; f++) {
+        int wl = 0;
+        const int ids[] = {STR_HV, STR_AHOLD, STR_REL, STR_HOLD};
+        for (int i = 0; i < 4; i++) { int w = gfx_text_w(&fontsets[f].m, tr(l, ids[i])); if (w > wl) wl = w; }
+        assert(gfx_text_w(&fontsets[f].m, tr(l, STR_SHORT)) + 16 + 12 + wl + 16 <= LCD_W);
+    }
     // negatif değer (eksi xl ile önde): bantlı = tam ekran; değer 2..319 dışına taşmaz
     for (int st = 0; st < STYLE_N; st++) {
         settings_default(&s); s.view = VIEW_BIG; s.style = (uint8_t)st; ui_init(&u, &s); u.battery = 82; ui_feed(&u, &big[0], 900);
