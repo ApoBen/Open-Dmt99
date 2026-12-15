@@ -267,10 +267,17 @@ static void draw_preview(const ui_t *u, uint16_t *band_px, uint8_t slot, uint8_t
         w25q_read_bytes(base + off, (uint8_t *)band_px, (uint32_t)(LCD_W * BAND_H * 2));
         if (y == 0) {
             band_t b = {band_px, 0, BAND_H};
-            gfx_rect(&b, 0, 0, LCD_W, 20, T->pan);
-            gfx_rect(&b, 0, 20, LCD_W, 1, T->acc);
-            gfx_text(&b, &F->s, 6, 14, title, T->fg, T->pan);
-            gfx_text(&b, &F->s, 174, 14, "HOLD:Sil  AUTO:Geri", T->acc, T->pan);
+            dc_t dc = {u, &b, T, F, 0};
+            if (dr_material(&dc)) { // Material: resmin üstünde başlık kartı
+                dr_card(&dc, 4, 2, 312, 22, T->sf1);
+                gfx_text(&b, &F->s, 14, 15, title, T->fg, T->sf1);
+                gfx_text(&b, &F->s, 182, 15, "HOLD:Sil  AUTO:Geri", T->acc, T->sf1);
+            } else {
+                gfx_rect(&b, 0, 0, LCD_W, 20, T->pan);
+                gfx_rect(&b, 0, 20, LCD_W, 1, T->acc);
+                gfx_text(&b, &F->s, 6, 14, title, T->fg, T->pan);
+                gfx_text(&b, &F->s, 174, 14, "HOLD:Sil  AUTO:Geri", T->acc, T->pan);
+            }
         }
         lcd_rect(0, y, LCD_W, BAND_H, band_px, LCD_W);
     }
@@ -295,15 +302,27 @@ static bool confirm_delete(const ui_t *u, uint16_t *band_px, const char *what) {
         for (int y = 0; y < LCD_H; y += BAND_H) {
             sys_feed();
             band_t b = {band_px, y, BAND_H};
+            dc_t dc = {u, &b, T, F, 0};
+            bool mat = dr_material(&dc);
+            uint16_t pc = mat ? T->sf1 : T->pan;   // panel zemini
+            uint16_t off = mat ? T->sf2 : T->line; // seçili olmayan düğme
             gfx_rect(&b, 0, 0, LCD_W, LCD_H, T->bg);
-            gfx_rect(&b, 20, 60, 280, 120, T->pan);
-            gfx_rect(&b, 20, 60, 280, 2, T->warn);
-            gfx_text(&b, &F->m, 36, 92, "EMIN MISIN? SILINECEK:", T->fg, T->pan);
-            gfx_text(&b, &F->m, 36, 116, what, T->warn, T->pan);
-            gfx_rect(&b, 40, 134, 100, 34, !yes ? T->acc : T->line);
-            gfx_rect(&b, 180, 134, 100, 34, yes ? T->warn : T->line);
-            gfx_text(&b, &F->m, 66, 157, "HAYIR", !yes ? T->bg : T->fg, !yes ? T->acc : T->line);
-            gfx_text(&b, &F->m, 214, 157, "EVET", yes ? T->bg : T->fg, yes ? T->warn : T->line);
+            if (mat) dr_card(&dc, 20, 60, 280, 120, pc);
+            else {
+                gfx_rect(&b, 20, 60, 280, 120, pc);
+                gfx_rect(&b, 20, 60, 280, 2, T->warn);
+            }
+            gfx_text(&b, &F->m, 36, 92, "EMIN MISIN? SILINECEK:", T->fg, pc);
+            gfx_text(&b, &F->m, 36, 116, what, T->warn, pc);
+            if (mat) {
+                dr_pill(&dc, 40, 134, 100, 34, !yes ? T->acc : off);
+                dr_pill(&dc, 180, 134, 100, 34, yes ? T->warn : off);
+            } else {
+                gfx_rect(&b, 40, 134, 100, 34, !yes ? T->acc : off);
+                gfx_rect(&b, 180, 134, 100, 34, yes ? T->warn : off);
+            }
+            gfx_text(&b, &F->m, 66, 157, "HAYIR", !yes ? T->bg : T->fg, !yes ? T->acc : off);
+            gfx_text(&b, &F->m, 214, 157, "EVET", yes ? T->bg : T->fg, yes ? T->warn : off);
             gfx_text(&b, &F->s, 20, 214, "HOLD/NCV:Sec  V:Onayla  mA:Evet", T->dim, T->bg);
             lcd_rect(0, y, LCD_W, BAND_H, band_px, LCD_W);
         }
@@ -425,6 +444,8 @@ static void draw_console(const ui_t *u, uint16_t *band_px, const con_item_t *ite
     for (int y = 0; y < LCD_H; y += BAND_H) {
         sys_feed();
         band_t b = {band_px, y, BAND_H};
+        dc_t dc = {u, &b, T, F, 0}; // dr_pill yalnızca d->b ve d->u'yu kullanır
+        bool mat = dr_material(&dc);
         gfx_rect(&b, 0, 0, LCD_W, LCD_H, T->bg);
         gfx_rect(&b, 0, 0, LCD_W, 30, T->pan);
         gfx_rect(&b, 0, 30, LCD_W, 1, T->acc);
@@ -434,8 +455,9 @@ static void draw_console(const ui_t *u, uint16_t *band_px, const con_item_t *ite
             int i = first + r;
             int top = 36 + r * ROW_H;
             bool is_sel = (i == sel);
-            uint16_t bg = is_sel ? T->pan : T->bg;
-            if (is_sel) {
+            uint16_t bg = is_sel ? (mat ? T->sf2 : T->pan) : T->bg;
+            if (is_sel && mat) dr_pill(&dc, 4, top + 1, 306, ROW_H - 2, T->sf2);
+            else if (is_sel) {
                 gfx_rect(&b, 0, top, 314, ROW_H, T->pan);
                 gfx_rect(&b, 0, top, 3, ROW_H, T->acc);
             }
@@ -444,10 +466,11 @@ static void draw_console(const ui_t *u, uint16_t *band_px, const con_item_t *ite
             gfx_text(&b, &F->s, 268, top + 16, tag, is_sel ? T->acc : T->dim, bg);
         }
         // Alt iki satır: hem menü hem NES tuş rehberi
-        gfx_rect(&b, 0, 192, LCD_W, 48, T->pan);
-        gfx_rect(&b, 0, 192, LCD_W, 1, T->line);
-        gfx_text(&b, &F->s, 8, 209, "V:Oyna  mA:Sil  AUTO/PWR:Geri", T->fg, T->pan);
-        gfx_text(&b, &F->s, 8, 229, "NES: AUTO=A  AUTO+HOLD=START  +NCV=B", T->dim, T->pan);
+        uint16_t pc = mat ? T->sf1 : T->pan; // Material: alt panel düz dolgu, ayırıcı çizgisi yok
+        gfx_rect(&b, 0, 192, LCD_W, 48, pc);
+        if (!mat) gfx_rect(&b, 0, 192, LCD_W, 1, T->line);
+        gfx_text(&b, &F->s, 8, 209, "V:Oyna  mA:Sil  AUTO/PWR:Geri", T->fg, pc);
+        gfx_text(&b, &F->s, 8, 229, "NES: AUTO=A  AUTO+HOLD=START  +NCV=B", T->dim, pc);
         lcd_rect(0, y, LCD_W, BAND_H, band_px, LCD_W);
     }
 }
