@@ -12,6 +12,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,7 +51,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -165,6 +168,8 @@ fun OpenDmt99App(physPadMask: Int = 0) {
     val wifi = remember { WifiClient() }
 
     var tab by remember { mutableIntStateOf(0) }
+    var consoleOpen by remember { mutableStateOf(false) }
+    var virtPadMask by remember { mutableIntStateOf(0) }
     var useBle by remember { mutableStateOf(true) }
     val prefs = remember { context.getSharedPreferences("open_dmt99", android.content.Context.MODE_PRIVATE) }
     var wifiIp by remember { mutableStateOf(prefs.getString("wifi_ip", "192.168.0.70") ?: "192.168.0.70") }
@@ -284,6 +289,44 @@ fun OpenDmt99App(physPadMask: Int = 0) {
         }
     }
 
+    // Fiziksel + sanal kol maskesi: Konsol ekranı kapalıyken de yalnızca bağlıyken gönderilir
+    LaunchedEffect(physPadMask, virtPadMask, connected, useBle, wifiIp) {
+        if (!connected) return@LaunchedEffect
+        val mask = physPadMask or virtPadMask
+        if (useBle) bleClient.sendPad(mask) else wifi.sendPad(wifiIp.trim(), mask)
+    }
+
+    fun closeConsole() {
+        consoleOpen = false
+        virtPadMask = 0
+    }
+    BackHandler(enabled = consoleOpen) { closeConsole() }
+    if (consoleOpen) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ChassisBg)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            TechButton("◄ GERİ", CyanTrace, modifier = Modifier.fillMaxWidth()) { closeConsole() }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                GamepadTab(
+                    useBle = useBle,
+                    connected = connected,
+                    virtMask = virtPadMask,
+                    physMask = physPadMask,
+                    onBit = { bit, down ->
+                        virtPadMask = if (down) virtPadMask or bit else virtPadMask and bit.inv()
+                    }
+                )
+            }
+        }
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -353,7 +396,7 @@ fun OpenDmt99App(physPadMask: Int = 0) {
         // Ana İçerik Alanı
         Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(12.dp)) {
             when (tab) {
-                0 -> LiveMeterTab(
+                0 -> if (reading.viewIdx == 3) BigMeter(reading) else LiveMeterTab(
                     reading = reading,
                     history = history,
                     statMin = statMin,
@@ -429,19 +472,8 @@ fun OpenDmt99App(physPadMask: Int = 0) {
                         context.startActivity(Intent.createChooser(intent, "CSV Dışa Aktar"))
                     }
                 )
-                3 -> GamepadTab(
-                    useBle = useBle,
-                    connected = connected,
-                    physMask = physPadMask,
-                    onPadChange = { mask ->
-                        if (useBle) {
-                            bleClient.sendPad(mask)
-                        } else {
-                            scope.launch { wifi.sendPad(wifiIp.trim(), mask) }
-                        }
-                    }
-                )
-                4 -> DeviceOtaTab(
+                3 -> DeviceOtaTab(
+                    onOpenConsole = { consoleOpen = true },
                     reading = reading,
                     useBle = useBle,
                     wifiIp = wifiIp,
@@ -502,7 +534,7 @@ fun OpenDmt99App(physPadMask: Int = 0) {
                 .height(58.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val labels = listOf("ÖLÇÜM", "EKRAN", "KAYIT", "KONSOL", "CİHAZ")
+            val labels = listOf("ÖLÇÜM", "EKRAN", "KAYIT", "CİHAZ")
             labels.forEachIndexed { idx, label ->
                 val active = tab == idx
                 Column(
@@ -610,20 +642,101 @@ private fun TabVectorIcon(index: Int, color: Color) {
                     drawLine(color, Offset(1f, y), Offset(w - 1f, y), sw, StrokeCap.Round)
                 }
             }
-            3 -> { // Gamepad / Konsol
-                drawRoundRect(color, Offset(1f, h * 0.22f), Size(w - 2f, h * 0.56f), CornerRadius(4f, 4f), style = Stroke(sw))
-                drawLine(color, Offset(w * 0.28f, h * 0.38f), Offset(w * 0.28f, h * 0.62f), sw)
-                drawLine(color, Offset(w * 0.16f, h * 0.50f), Offset(w * 0.40f, h * 0.50f), sw)
-                drawCircle(color, radius = 1.6.dp.toPx(), center = Offset(w * 0.68f, h * 0.45f))
-                drawCircle(color, radius = 1.6.dp.toPx(), center = Offset(w * 0.78f, h * 0.56f))
-            }
-            4 -> { // Cihaz / Port bağlantısı
+            3 -> { // Cihaz / Port bağlantısı
                 drawRect(color, Offset(w * 0.2f, h * 0.2f), Size(w * 0.6f, h * 0.6f), style = Stroke(sw))
                 drawLine(color, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h * 0.2f), sw)
                 drawLine(color, Offset(w * 0.5f, h * 0.8f), Offset(w * 0.5f, h), sw)
                 drawLine(color, Offset(0f, h * 0.5f), Offset(w * 0.2f, h * 0.5f), sw)
                 drawLine(color, Offset(w * 0.8f, h * 0.5f), Offset(w, h * 0.5f), sw)
             }
+        }
+    }
+}
+
+@Composable
+private fun BigMeter(reading: MeterReading) {
+    val danger = reading.isHv || reading.isShort
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val valueStyle = TextStyle(
+        fontSize = 100.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Monospace,
+        fontFeatureSettings = "tnum"
+    )
+    val value = reading.formattedValue
+    val status = when {
+        reading.isShort -> "KISA DEVRE" to FaultRed
+        reading.st == 2 -> "AŞIM" to FaultRed
+        reading.st == 3 -> "ÖLÇÜYOR" to CyanTrace
+        reading.st == 1 -> "TAMAM" to SignalGreen
+        else -> "BEKLİYOR" to InkMuted
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(RoundedCornerShape(6.dp))
+            .background(DisplayBg)
+            .border(1.dp, if (danger) FaultRed else HairlineHi, RoundedCornerShape(6.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                reading.modeName.uppercase(Locale.US),
+                color = CyanTrace,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.sp
+            )
+            Text(
+                status.first,
+                color = status.second,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+
+        // Değer, en geniş değere (-8.888) göre sığdırılır; basamak değişince boyut zıplamaz
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            val maxW = with(density) { maxWidth.toPx() }
+            val maxH = with(density) { maxHeight.toPx() }
+            val ref = measurer.measure("-8.888", valueStyle).size
+            val cur = measurer.measure(value, valueStyle).size
+            val fitW = maxW * 100f / maxOf(ref.width, cur.width)
+            val fitH = maxH * 100f / ref.height
+            Text(
+                value,
+                color = if (danger) FaultRed else InkMain,
+                style = valueStyle.copy(fontSize = minOf(fitW, fitH).coerceAtLeast(1f).sp),
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
+        Text(
+            reading.unitStr,
+            color = if (danger) FaultRed else CyanTrace,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = androidx.compose.ui.text.style.TextAlign.End
+        )
+
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Annunciator("HV!", reading.isHv, FaultRed)
+            Annunciator("HOLD", reading.isHold, AmberHold)
+            Annunciator("REL", reading.isRel, SignalGreen)
+            Annunciator("OTO-TUT", reading.isAutoHold, CyanTrace)
         }
     }
 }
@@ -1103,6 +1216,7 @@ private fun DataloggerTab(
 @Composable
 private fun DeviceOtaTab(
     reading: MeterReading,
+    onOpenConsole: () -> Unit,
     useBle: Boolean,
     wifiIp: String,
     devVer: String,
@@ -1126,7 +1240,8 @@ private fun DeviceOtaTab(
     val offVals = intArrayOf(0, 5, 15, 30)
     val offNames = arrayOf("Kapalı", "5 dk", "15 dk", "30 dk")
     val splashNames = arrayOf("Göktürk", "Dalga", "Özel")
-    val viewNames = arrayOf("Sade", "Mod listeli", "Grafik")
+    val viewNames = arrayOf("Sade", "Mod listeli", "Grafik", "Büyük")
+    val styleNames = arrayOf("Klasik", "Material")
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1310,9 +1425,13 @@ private fun DeviceOtaTab(
             SettingToggleRow("Bip sesi", reading.buzzerOn) {
                 onSendCtrl(4, if (reading.buzzerOn) 0 else 1)
             }
-            SettingValueRow("Görünüm", viewNames[reading.viewIdx.coerceIn(0, 2)]) {
-                onSendCtrl(12, (reading.viewIdx + 1) % 3)
+            SettingValueRow("Görünüm", viewNames[reading.viewIdx.coerceIn(0, 3)]) {
+                onSendCtrl(12, (reading.viewIdx + 1) % 4)
             }
+            SettingValueRow("Stil", styleNames[reading.styleIdx]) {
+                onSendCtrl(15, 1 - reading.styleIdx)
+            }
+            SettingValueRow("Konsol", "AÇ", onClick = onOpenConsole)
             SettingToggleRow("Wi-Fi", reading.wifiEn) {
                 onSendCtrl(5, if (reading.wifiEn) 0 else 1)
             }
@@ -1503,22 +1622,14 @@ private fun StepPill(symbol: String, onClick: () -> Unit) {
 private fun GamepadTab(
     useBle: Boolean,
     connected: Boolean,
+    virtMask: Int,
     physMask: Int,
-    onPadChange: (Int) -> Unit
+    onBit: (bit: Int, down: Boolean) -> Unit
 ) {
-    var virtMask by remember { mutableIntStateOf(0) }
+    // Gönderim kökte (physPadMask | virtMask); burada yalnızca sanal tuşlar ve gösterim
     val combined = virtMask or physMask
 
-    LaunchedEffect(combined) {
-        onPadChange(combined)
-    }
-    DisposableEffect(Unit) {
-        onDispose { onPadChange(0) }
-    }
-
-    fun setBit(bit: Int, down: Boolean) {
-        virtMask = if (down) (virtMask or bit) else (virtMask and bit.inv())
-    }
+    fun setBit(bit: Int, down: Boolean) = onBit(bit, down)
 
     Column(
         modifier = Modifier.fillMaxSize(),

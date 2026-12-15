@@ -16,7 +16,7 @@ data class MeterReading(
     val rawValue: Int = 0,
     val cfg1: Int = 0,
     val cfg2: Int = 0,
-    val cfg3: Int = 0,     // bit0-1: tema üst bitleri, bit2-4: Oto-Tut süresi (sn)
+    val cfg3: Int = 0,     // bit0-1: tema üst bitleri, bit2-4: Oto-Tut süresi (sn), bit5: stil
     val timestampMs: Long = System.currentTimeMillis()
 ) {
     val isHold get() = (flags and 1) != 0
@@ -33,6 +33,7 @@ data class MeterReading(
     val buzzerOn get() = !hasCfg || (cfg1 and 4) != 0
     val themeIdx get() = ((cfg1 ushr 3) and 3) or ((cfg3 and 3) shl 2)
     val autoHoldSec get() = ((cfg3 ushr 2) and 7).coerceIn(1, 5)
+    val styleIdx get() = (cfg3 ushr 5) and 1
     val langIdx get() = (cfg1 ushr 5) and 1
     val fontIdx get() = (cfg1 ushr 6) and 1
     val viewIdx get() = ((cfg1 ushr 7) and 1) or (((cfg2 ushr 6) and 1) shl 1)
