@@ -113,6 +113,7 @@ static bool stage_nes_to_xip(const ui_t *u, uint16_t *band_px, uint8_t slot, uin
         uint32_t chk = (size - off) < 256u ? (size - off) : 256u;
         if (memcmp((const void *)addr, buf, chk) != 0) { ok = false; break; }
     }
+    FL_CTLR = 0x8080u; // LOCK + FLOCK
     __asm__ volatile("csrsi mstatus, 8");
     return ok;
 }

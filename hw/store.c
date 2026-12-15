@@ -16,6 +16,7 @@ uint32_t store_erases, store_writes;
 static void flash_read(uint32_t off, uint8_t out[SETTINGS_SIZE]) {
     memcpy(out, store_sim + off, SETTINGS_SIZE);
 }
+void store_flash_reset(void) {}
 static bool flash_erase(void) {
     memset(store_sim, 0xFF, STORE_PAGE);
     store_erases++;
@@ -54,8 +55,9 @@ static void flash_unlock(void) {
     }
 }
 static void flash_lock(void) {
-    wr(FLASH_R + F_CTLR, rd(FLASH_R + F_CTLR) | 0x80u);
+    wr(FLASH_R + F_CTLR, 0x8080u); // LOCK + FLOCK, işlem bitleri sıfır
 }
+void store_flash_reset(void) { flash_lock(); } // önyükleyici kilidi açık bırakıp atlıyor
 static void flash_read(uint32_t off, uint8_t out[SETTINGS_SIZE]) {
     const volatile uint8_t *p = (const volatile uint8_t *)(uintptr_t)(STORE_ADDR + off);
     for (uint32_t i = 0; i < SETTINGS_SIZE; i++) out[i] = p[i];
@@ -67,7 +69,7 @@ static bool flash_erase(void) {
     bool ok = flash_wait();
     if (ok) {
         wr(FLASH_R + F_STATR, 0x34u); // eski bayrakları temizle
-        wr(FLASH_R + F_CTLR, (rd(FLASH_R + F_CTLR) & ~1u) | 2u); // PER
+        wr(FLASH_R + F_CTLR, 2u); // yalnız PER: kalıntı bit (FTER/BER32/MER) silmeyi büyütmesin
         wr(FLASH_R + F_ADDR, STORE_ADDR);
         wr(FLASH_R + F_CTLR, rd(FLASH_R + F_CTLR) | 0x40u); // STRT
         ok = flash_wait();
@@ -87,7 +89,7 @@ static bool flash_write(uint32_t off, const uint8_t in[SETTINGS_SIZE]) {
     bool ok = flash_wait();
     if (ok) {
         wr(FLASH_R + F_STATR, 0x34u);
-        wr(FLASH_R + F_CTLR, rd(FLASH_R + F_CTLR) | 1u); // PG
+        wr(FLASH_R + F_CTLR, 1u); // yalnız PG
         for (uint32_t i = 0; i < SETTINGS_SIZE && ok; i += 2) {
             uint16_t hw = (uint16_t)(in[i] | ((uint16_t)in[i + 1] << 8));
             *(volatile uint16_t *)(uintptr_t)(STORE_ADDR + off + i) = hw;

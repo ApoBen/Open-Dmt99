@@ -225,6 +225,7 @@ int main(void) {
     power_t pw = {0};
     settings_t set;
     sys_init();
+    store_flash_reset();
     keys_init();
     wr(RCC_APB2, rd(RCC_APB2) | 4);
     pin_mode(PA, 8, M_FLOAT);

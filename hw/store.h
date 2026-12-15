@@ -7,4 +7,5 @@
 #include <stdbool.h>
 bool store_load(settings_t *s);
 bool store_save(const settings_t *s);
+void store_flash_reset(void); // Flash denetleyicisini kilitli, temiz duruma getirir
 #endif
