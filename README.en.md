@@ -93,6 +93,8 @@ If you add an internal **ESP32-C3 SuperMini** for BLE/Wi-Fi, connect only 4 wire
   bottom   pad 1  square (GND) ──── GND
 ```
 
+<p align="center"><img src="docs/img/esp32-c3-baglanti.webp" width="420" alt="Opened DMT-99: ESP32-C3 SuperMini insulated with black tape, wired to the SWD pads with 4 wires"><br><sub>ESP32-C3 SuperMini installed: the module is wrapped in black tape and its 4 wires are soldered to the SWD pads next to the buzzer.</sub></p>
+
 > The square pad is **GND**. Double-check `GND` and `3V3` with a multimeter before powering; a swapped `3V3`/`GND` will destroy the ESP32-C3.
 
 > Wi-Fi credentials do **not** need to be hardcoded at build time. Flash the ESP32-C3, connect over BLE (`Open-DMT99`, GATT service `d9900001-0000-1000-8000-00805f9b34fb`), and configure Wi-Fi from the Android app's **Device** tab (saved to ESP32 Flash).
