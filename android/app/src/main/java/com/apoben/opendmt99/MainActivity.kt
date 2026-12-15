@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.apoben.opendmt99
 
 import android.Manifest
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -68,20 +71,6 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.abs
-
-// Precision Instrument Dark Palette (Keysight / Tektronix inspired)
-private val ChassisBg = Color(0xFF090C10)
-private val PanelBg = Color(0xFF10151C)
-private val DisplayBg = Color(0xFF05070A)
-private val Hairline = Color(0xFF1E2631)
-private val HairlineHi = Color(0xFF2E3A4A)
-private val CyanTrace = Color(0xFF00D4FF)
-private val AmberHold = Color(0xFFFFB020)
-private val SignalGreen = Color(0xFF00E676)
-private val FaultRed = Color(0xFFFF3B30)
-private val InkMain = Color(0xFFEDF2F7)
-private val InkMuted = Color(0xFF6B7785)
-private val InkDim = Color(0xFF3A4451)
 
 class MainActivity : ComponentActivity() {
     private val physPadMask = mutableIntStateOf(0)
@@ -146,17 +135,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = CyanTrace,
-                    background = ChassisBg,
-                    surface = PanelBg,
-                    onBackground = InkMain,
-                    onSurface = InkMain
-                )
-            ) {
-                OpenDmt99App(physPadMask = physPadMask.intValue)
-            }
+            OpenDmt99App(physPadMask = physPadMask.intValue)
         }
     }
 }
@@ -177,6 +156,14 @@ fun OpenDmt99App(physPadMask: Int = 0) {
     var connected by remember { mutableStateOf(false) }
 
     var reading by remember { mutableStateOf(MeterReading()) }
+    var savedStyle by remember { mutableIntStateOf(prefs.getInt("style", 0)) }
+    var colorSrc by remember { mutableStateOf(prefs.getString("color_src", "device") ?: "device") }
+    // Stil: bağlıyken cihazdan, değilken son kaydedilen değerden
+    val material = (if (connected) reading.styleIdx else savedStyle) == 1
+    val scheme = remember(material, colorSrc, reading.themeIdx) {
+        dmtColorScheme(material, colorSrc == "wall" && Build.VERSION.SDK_INT >= 31, reading.themeIdx, context)
+    }
+    val p = if (material) materialPalette(scheme) else classicPalette
     val history = remember { mutableStateListOf<Double>() }
     var statMin by remember { mutableStateOf<Double?>(null) }
     var statMax by remember { mutableStateOf<Double?>(null) }
@@ -201,6 +188,10 @@ fun OpenDmt99App(physPadMask: Int = 0) {
 
     fun onNewReading(r: MeterReading) {
         reading = r
+        if (r.styleIdx != savedStyle) {
+            savedStyle = r.styleIdx
+            prefs.edit().putInt("style", r.styleIdx).apply()
+        }
         if (r.mode != lastMode) {
             lastMode = r.mode
             history.clear()
@@ -310,316 +301,395 @@ fun OpenDmt99App(physPadMask: Int = 0) {
         virtPadMask = 0
     }
     BackHandler(enabled = consoleOpen) { closeConsole() }
-    if (consoleOpen) {
+    DmtTheme(scheme = scheme, palette = p, material = material) {
+        if (consoleOpen) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(p.chassis)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TechButton("◄ GERİ", p.accent, modifier = Modifier.fillMaxWidth()) { closeConsole() }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    GamepadTab(
+                        useBle = useBle,
+                        connected = connected,
+                        virtMask = virtPadMask,
+                        physMask = physPadMask,
+                        onBit = { bit, down ->
+                            virtPadMask = if (down) virtPadMask or bit else virtPadMask and bit.inv()
+                        }
+                    )
+                }
+            }
+        } else {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ChassisBg)
+                .background(p.chassis)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            TechButton("◄ GERİ", CyanTrace, modifier = Modifier.fillMaxWidth()) { closeConsole() }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                GamepadTab(
-                    useBle = useBle,
-                    connected = connected,
-                    virtMask = virtPadMask,
-                    physMask = physPadMask,
-                    onBit = { bit, down ->
-                        virtPadMask = if (down) virtPadMask or bit else virtPadMask and bit.inv()
+            val statusTitle: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (connected) p.ok else p.inkDim)
+                    )
+                    Column {
+                        Text(
+                            "OPEN-DMT99",
+                            color = p.ink,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = dmtMono(),
+                            letterSpacing = 1.5.sp
+                        )
+                        Text(
+                            connLabel,
+                            color = if (connected) p.accent else p.inkMuted,
+                            fontSize = 10.sp,
+                            fontFamily = dmtMono()
+                        )
                     }
-                )
-            }
-        }
-        return
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ChassisBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        // Üst Cihaz Durum Şeridi
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelBg)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (connected) SignalGreen else InkDim)
-                )
-                Column {
-                    Text(
-                        "OPEN-DMT99",
-                        color = InkMain,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.5.sp
-                    )
-                    Text(
-                        connLabel,
-                        color = if (connected) CyanTrace else InkMuted,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Hızlı BLE / LAN geçişi
+            val statusActions: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Hızlı BLE / LAN geçişi
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(p.display)
+                            .border(1.dp, p.hairline, RoundedCornerShape(4.dp))
+                    ) {
+                        ModeChip("BLE", useBle) {
+                            val perms = if (Build.VERSION.SDK_INT >= 31) {
+                                arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+                            } else {
+                                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+                            }
+                            permLauncher.launch(perms)
+                        }
+                        ModeChip("LAN", !useBle) {
+                            useBle = false
+                            bleClient.disconnect()
+                        }
+                    }
+                    BatteryIndicator(reading.battery)
+                }
+            }
+            if (material) {
+                TopAppBar(
+                    title = statusTitle,
+                    actions = { statusActions() },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = p.panel),
+                    windowInsets = WindowInsets(0, 0, 0, 0)
+                )
+            } else {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(DisplayBg)
-                        .border(1.dp, Hairline, RoundedCornerShape(4.dp))
+                        .fillMaxWidth()
+                        .background(p.panel)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    ModeChip("BLE", useBle) {
-                        val perms = if (Build.VERSION.SDK_INT >= 31) {
-                            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-                        } else {
-                            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-                        }
-                        permLauncher.launch(perms)
-                    }
-                    ModeChip("LAN", !useBle) {
-                        useBle = false
-                        bleClient.disconnect()
-                    }
+                    statusTitle()
+                    statusActions()
                 }
-                BatteryIndicator(reading.battery)
             }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
 
-        // Ana İçerik Alanı
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(12.dp)) {
-            when (tab) {
-                0 -> if (reading.viewIdx == 3) BigMeter(reading) else LiveMeterTab(
-                    reading = reading,
-                    history = history,
-                    statMin = statMin,
-                    statMax = statMax,
-                    statAvg = if (statN > 0) statSum / statN else null,
-                    onResetStats = {
-                        history.clear(); statMin = null; statMax = null; statSum = 0.0; statN = 0
-                    }
-                )
-                1 -> ScreenshotTab(
-                    reading = reading,
-                    statMin = statMin,
-                    statMax = statMax,
-                    statAvg = if (statN > 0) statSum / statN else null,
-                    hwBitmap = ssBitmap,
-                    busy = ssBusy,
-                    info = ssInfo,
-                    onCaptureHw = {
-                        scope.launch {
-                            ssBusy = true; ssInfo = "DONANIM YAKALANIYOR..."
-                            val res = wifi.fetchScreenshot(wifiIp.trim())
-                            res.onSuccess { sr ->
-                                ssBitmap = sr.bitmap
-                                ssInfo = "DONANIM 320x240 ${sr.format} · ${sr.elapsedMs} ms · ${sr.bytes / 1024} KB"
-                            }.onFailure { e ->
-                                ssInfo = "HATA · ${e.message}"
-                            }
-                            ssBusy = false
+            // Ana İçerik Alanı
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(12.dp)) {
+                when (tab) {
+                    0 -> if (reading.viewIdx == 3) BigMeter(reading) else LiveMeterTab(
+                        reading = reading,
+                        history = history,
+                        statMin = statMin,
+                        statMax = statMax,
+                        statAvg = if (statN > 0) statSum / statN else null,
+                        onResetStats = {
+                            history.clear(); statMin = null; statMax = null; statSum = 0.0; statN = 0
                         }
-                    },
-                    onClearHw = { ssBitmap = null; ssInfo = "CANLI SANAL EKRAN · 0 ms (BLE/LAN)" },
-                    onShare = { useHw ->
-                        val bmp = if (useHw && ssBitmap != null) {
-                            ssBitmap!!
-                        } else {
-                            renderVirtualScreenBitmap(
-                                reading,
-                                statMin,
-                                if (statN > 0) statSum / statN else null,
-                                statMax
-                            )
-                        }
-                        val f = File(context.cacheDir, "dmt99_${System.currentTimeMillis()}.png")
-                        FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "image/png"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        context.startActivity(Intent.createChooser(intent, "PNG Paylaş"))
-                    }
-                )
-                2 -> DataloggerTab(
-                    recording = recording,
-                    logs = logs,
-                    onToggle = { recording = !recording },
-                    onClear = { logs.clear() },
-                    onExportCsv = {
-                        val f = File(context.cacheDir, "dmt99_log_${System.currentTimeMillis()}.csv")
-                        f.bufferedWriter().use { w ->
-                            w.write("timestamp_ms,mode,value,unit,flags\n")
-                            logs.asReversed().forEach { e ->
-                                w.write("${e.timestampMs},${e.mode},${e.formatted},${e.unit},${e.flags}\n")
-                            }
-                        }
-                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/csv"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        context.startActivity(Intent.createChooser(intent, "CSV Dışa Aktar"))
-                    }
-                )
-                3 -> DeviceOtaTab(
-                    onOpenConsole = { consoleOpen = true },
-                    reading = reading,
-                    useBle = useBle,
-                    wifiIp = wifiIp,
-                    devVer = devVer,
-                    devSlot = devSlot,
-                    devUptime = devUptime,
-                    devRx = devRx,
-                    otaBusy = otaBusy,
-                    otaMsg = otaMsg,
-                    onIpChange = {
-                        wifiIp = it
-                        prefs.edit().putString("wifi_ip", it).apply()
-                    },
-                    onSendCtrl = { k, v ->
-                        if (useBle) {
-                            val ok = bleClient.sendCtrl(k, v)
-                            otaMsg = if (ok) "BLE KOMUT OK ($k=$v)" else "BLE BAĞLI DEĞİL"
-                        } else {
+                    )
+                    1 -> ScreenshotTab(
+                        reading = reading,
+                        statMin = statMin,
+                        statMax = statMax,
+                        statAvg = if (statN > 0) statSum / statN else null,
+                        hwBitmap = ssBitmap,
+                        busy = ssBusy,
+                        info = ssInfo,
+                        onCaptureHw = {
                             scope.launch {
-                                val r = wifi.sendCtrl(wifiIp.trim(), k, v)
-                                otaMsg = if (r.isSuccess) "LAN KOMUT OK ($k=$v)" else "KOMUT HATA"
-                            }
-                        }
-                    },
-                    onProvisionWifi = { ssid, pass ->
-                        val ok = bleClient.provisionWifi(ssid.trim(), pass)
-                        otaMsg = if (ok) "WI-FI BİLGİLERİ BLE İLE ESP32'YE KAYDEDİLDİ" else "ÖNCE BLE İLE BAĞLANIN"
-                    },
-                    onRefreshStatus = {
-                        scope.launch {
-                            wifi.fetchStatus(wifiIp.trim()).onSuccess { raw ->
-                                runCatching {
-                                    val j = JSONObject(raw)
-                                    devVer = "${j.optString("ver", "--")} (${j.optInt("temp_c", 0)}°C)"
-                                    devSlot = j.optString("slot", "--")
-                                    devUptime = "${j.optLong("uptime_s", 0)} s"
-                                    devRx = "${j.optLong("dmt_rx", 0)} pkt"
+                                ssBusy = true; ssInfo = "DONANIM YAKALANIYOR..."
+                                val res = wifi.fetchScreenshot(wifiIp.trim())
+                                res.onSuccess { sr ->
+                                    ssBitmap = sr.bitmap
+                                    ssInfo = "DONANIM 320x240 ${sr.format} · ${sr.elapsedMs} ms · ${sr.bytes / 1024} KB"
+                                }.onFailure { e ->
+                                    ssInfo = "HATA · ${e.message}"
                                 }
-                            }.onFailure {
-                                devVer = "OFFLINE"
+                                ssBusy = false
                             }
+                        },
+                        onClearHw = { ssBitmap = null; ssInfo = "CANLI SANAL EKRAN · 0 ms (BLE/LAN)" },
+                        onShare = { useHw ->
+                            val bmp = if (useHw && ssBitmap != null) {
+                                ssBitmap!!
+                            } else {
+                                renderVirtualScreenBitmap(
+                                    reading,
+                                    statMin,
+                                    if (statN > 0) statSum / statN else null,
+                                    statMax
+                                )
+                            }
+                            val f = File(context.cacheDir, "dmt99_${System.currentTimeMillis()}.png")
+                            FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/png"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "PNG Paylaş"))
                         }
-                    },
-                    onPickOta = { ep ->
-                        otaEndpoint = ep
-                        otaPicker.launch("*/*")
-                    }
-                )
+                    )
+                    2 -> DataloggerTab(
+                        recording = recording,
+                        logs = logs,
+                        onToggle = { recording = !recording },
+                        onClear = { logs.clear() },
+                        onExportCsv = {
+                            val f = File(context.cacheDir, "dmt99_log_${System.currentTimeMillis()}.csv")
+                            f.bufferedWriter().use { w ->
+                                w.write("timestamp_ms,mode,value,unit,flags\n")
+                                logs.asReversed().forEach { e ->
+                                    w.write("${e.timestampMs},${e.mode},${e.formatted},${e.unit},${e.flags}\n")
+                                }
+                            }
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/csv"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "CSV Dışa Aktar"))
+                        }
+                    )
+                    3 -> DeviceOtaTab(
+                        onOpenConsole = { consoleOpen = true },
+                        reading = reading,
+                        useBle = useBle,
+                        wifiIp = wifiIp,
+                        devVer = devVer,
+                        devSlot = devSlot,
+                        devUptime = devUptime,
+                        devRx = devRx,
+                        otaBusy = otaBusy,
+                        otaMsg = otaMsg,
+                        onIpChange = {
+                            wifiIp = it
+                            prefs.edit().putString("wifi_ip", it).apply()
+                        },
+                        onSendCtrl = { k, v ->
+                            if (useBle) {
+                                val ok = bleClient.sendCtrl(k, v)
+                                otaMsg = if (ok) "BLE KOMUT OK ($k=$v)" else "BLE BAĞLI DEĞİL"
+                            } else {
+                                scope.launch {
+                                    val r = wifi.sendCtrl(wifiIp.trim(), k, v)
+                                    otaMsg = if (r.isSuccess) "LAN KOMUT OK ($k=$v)" else "KOMUT HATA"
+                                }
+                            }
+                        },
+                        onProvisionWifi = { ssid, pass ->
+                            val ok = bleClient.provisionWifi(ssid.trim(), pass)
+                            otaMsg = if (ok) "WI-FI BİLGİLERİ BLE İLE ESP32'YE KAYDEDİLDİ" else "ÖNCE BLE İLE BAĞLANIN"
+                        },
+                        onRefreshStatus = {
+                            scope.launch {
+                                wifi.fetchStatus(wifiIp.trim()).onSuccess { raw ->
+                                    runCatching {
+                                        val j = JSONObject(raw)
+                                        devVer = "${j.optString("ver", "--")} (${j.optInt("temp_c", 0)}°C)"
+                                        devSlot = j.optString("slot", "--")
+                                        devUptime = "${j.optLong("uptime_s", 0)} s"
+                                        devRx = "${j.optLong("dmt_rx", 0)} pkt"
+                                    }
+                                }.onFailure {
+                                    devVer = "OFFLINE"
+                                }
+                            }
+                        },
+                        onPickOta = { ep ->
+                            otaEndpoint = ep
+                            otaPicker.launch("*/*")
+                        },
+                        colorSrc = colorSrc,
+                        onColorSrc = {
+                            colorSrc = it
+                            prefs.edit().putString("color_src", it).apply()
+                        }
+                    )
+                }
             }
-        }
 
-        // Alt Teknik Sekme Çubuğu (Özel Vektör İkonlar, Sıfır Emoji)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PanelBg)
-                .height(58.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+            // Alt Teknik Sekme Çubuğu (Özel Vektör İkonlar, Sıfır Emoji)
             val labels = listOf("ÖLÇÜM", "EKRAN", "KAYIT", "CİHAZ")
-            labels.forEachIndexed { idx, label ->
-                val active = tab == idx
-                Column(
+            if (material) {
+                NavigationBar(containerColor = p.panel, windowInsets = WindowInsets(0, 0, 0, 0)) {
+                    labels.forEachIndexed { idx, label ->
+                        NavigationBarItem(
+                            selected = tab == idx,
+                            onClick = { tab = idx },
+                            icon = { TabVectorIcon(idx, if (tab == idx) p.accent else p.inkMuted) },
+                            label = { Text(label, fontSize = 10.sp, letterSpacing = 0.8.sp) },
+                            colors = NavigationBarItemDefaults.colors(indicatorColor = p.accent.copy(alpha = 0.18f))
+                        )
+                    }
+                }
+            } else {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable { tab = idx },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                        .fillMaxWidth()
+                        .background(p.panel)
+                        .height(58.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(if (active) CyanTrace else Color.Transparent)
-                    )
-                    Spacer(Modifier.weight(1f))
-                    TabVectorIcon(idx, if (active) CyanTrace else InkMuted)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        label,
-                        color = if (active) InkMain else InkMuted,
-                        fontSize = 10.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 0.8.sp
-                    )
-                    Spacer(Modifier.weight(1f))
+                    labels.forEachIndexed { idx, label ->
+                        val active = tab == idx
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable { tab = idx },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(2.dp)
+                                    .background(if (active) p.accent else Color.Transparent)
+                            )
+                            Spacer(Modifier.weight(1f))
+                            TabVectorIcon(idx, if (active) p.accent else p.inkMuted)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                label,
+                                color = if (active) p.ink else p.inkMuted,
+                                fontSize = 10.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                fontFamily = dmtMono(),
+                                letterSpacing = 0.8.sp
+                            )
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
+        }
+    }
+}
+
+// Klasik: çizgili köşeli panel; Material: Card. Sıra ve ölçüler iki stilde aynı.
+@Composable
+private fun DmtPanel(
+    modifier: Modifier,
+    bg: Color,
+    edge: Color,
+    pad: PaddingValues,
+    spacing: Dp = 0.dp,
+    radius: Dp = 6.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    if (LocalMaterialStyle.current) {
+        Card(
+            modifier = modifier,
+            shape = RoundedCornerShape(radius),
+            colors = CardDefaults.cardColors(containerColor = bg)
+        ) {
+            Column(modifier = Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(spacing), content = content)
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .clip(RoundedCornerShape(radius))
+                .background(bg)
+                .border(1.dp, edge, RoundedCornerShape(radius))
+                .padding(pad),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            content = content
+        )
     }
 }
 
 @Composable
 private fun ModeChip(text: String, active: Boolean, onClick: () -> Unit) {
+    val p = LocalDmtPalette.current
+    if (LocalMaterialStyle.current) {
+        FilterChip(
+            selected = active,
+            onClick = onClick,
+            label = { Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+            colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = p.accent.copy(alpha = 0.18f),
+                selectedLabelColor = p.accent
+            )
+        )
+        return
+    }
     Box(
         modifier = Modifier
-            .background(if (active) CyanTrace.copy(alpha = 0.18f) else Color.Transparent)
+            .background(if (active) p.accent.copy(alpha = 0.18f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 4.dp)
     ) {
         Text(
             text,
-            color = if (active) CyanTrace else InkMuted,
+            color = if (active) p.accent else p.inkMuted,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
+            fontFamily = dmtMono()
         )
     }
 }
 
 @Composable
 private fun BatteryIndicator(pct: Int) {
+    val p = LocalDmtPalette.current
     val clamped = pct.coerceIn(0, 100)
     val col = when {
-        clamped <= 15 -> FaultRed
-        clamped <= 30 -> AmberHold
-        else -> SignalGreen
+        clamped <= 15 -> p.fault
+        clamped <= 30 -> p.hold
+        else -> p.ok
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Canvas(modifier = Modifier.size(22.dp, 11.dp)) {
             drawRoundRect(
-                color = InkMuted,
+                color = p.inkMuted,
                 topLeft = Offset(0f, 0f),
                 size = Size(size.width - 3f, size.height),
                 cornerRadius = CornerRadius(2f, 2f),
                 style = Stroke(width = 1.5f)
             )
-            drawRect(color = InkMuted, topLeft = Offset(size.width - 2.5f, size.height * 0.28f), size = Size(2.5f, size.height * 0.44f))
+            drawRect(color = p.inkMuted, topLeft = Offset(size.width - 2.5f, size.height * 0.28f), size = Size(2.5f, size.height * 0.44f))
             val fillW = ((size.width - 7f) * clamped / 100f).coerceAtLeast(0f)
             if (fillW > 0f) {
                 drawRect(color = col, topLeft = Offset(2f, 2f), size = Size(fillW, size.height - 4f))
             }
         }
-        Text("$clamped%", color = InkMain, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Text("$clamped%", color = p.ink, fontSize = 11.sp, fontFamily = dmtMono())
     }
 }
 
@@ -664,32 +734,31 @@ private fun TabVectorIcon(index: Int, color: Color) {
 
 @Composable
 private fun BigMeter(reading: MeterReading) {
+    val p = LocalDmtPalette.current
     val danger = reading.isHv || reading.isShort
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val valueStyle = TextStyle(
         fontSize = 100.sp,
         fontWeight = FontWeight.Bold,
-        fontFamily = FontFamily.Monospace,
+        fontFamily = dmtMono(),
         fontFeatureSettings = "tnum"
     )
     val value = reading.formattedValue
     val status = when {
-        reading.isShort -> "KISA DEVRE" to FaultRed
-        reading.st == 2 -> "AŞIM" to FaultRed
-        reading.st == 3 -> "ÖLÇÜYOR" to CyanTrace
-        reading.st == 1 -> "TAMAM" to SignalGreen
-        else -> "BEKLİYOR" to InkMuted
+        reading.isShort -> "KISA DEVRE" to p.fault
+        reading.st == 2 -> "AŞIM" to p.fault
+        reading.st == 3 -> "ÖLÇÜYOR" to p.accent
+        reading.st == 1 -> "TAMAM" to p.ok
+        else -> "BEKLİYOR" to p.inkMuted
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(6.dp))
-            .background(DisplayBg)
-            .border(1.dp, if (danger) FaultRed else HairlineHi, RoundedCornerShape(6.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    DmtPanel(
+        modifier = Modifier.fillMaxSize(),
+        bg = p.display,
+        edge = if (danger) p.fault else p.hairlineHi,
+        pad = PaddingValues(14.dp),
+        spacing = 8.dp
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -698,10 +767,10 @@ private fun BigMeter(reading: MeterReading) {
         ) {
             Text(
                 reading.modeName.uppercase(Locale.US),
-                color = CyanTrace,
+                color = p.accent,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = dmtMono(),
                 letterSpacing = 1.sp
             )
             Text(
@@ -709,7 +778,7 @@ private fun BigMeter(reading: MeterReading) {
                 color = status.second,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
+                fontFamily = dmtMono()
             )
         }
 
@@ -723,7 +792,7 @@ private fun BigMeter(reading: MeterReading) {
             val fitH = maxH * 100f / ref.height
             Text(
                 value,
-                color = if (danger) FaultRed else InkMain,
+                color = if (danger) p.fault else p.ink,
                 style = valueStyle.copy(fontSize = minOf(fitW, fitH).coerceAtLeast(1f).sp),
                 maxLines = 1,
                 softWrap = false
@@ -732,20 +801,20 @@ private fun BigMeter(reading: MeterReading) {
 
         Text(
             reading.unitStr,
-            color = if (danger) FaultRed else CyanTrace,
+            color = if (danger) p.fault else p.accent,
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = dmtMono(),
             modifier = Modifier.fillMaxWidth(),
             textAlign = androidx.compose.ui.text.style.TextAlign.End
         )
 
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Annunciator("HV!", reading.isHv, FaultRed)
-            Annunciator("HOLD", reading.isHold, AmberHold)
-            Annunciator("REL", reading.isRel, SignalGreen)
-            Annunciator("OTO-TUT", reading.isAutoHold, CyanTrace)
+            Annunciator("HV!", reading.isHv, p.fault)
+            Annunciator("HOLD", reading.isHold, p.hold)
+            Annunciator("REL", reading.isRel, p.ok)
+            Annunciator("OTO-TUT", reading.isAutoHold, p.accent)
         }
     }
 }
@@ -759,31 +828,30 @@ private fun LiveMeterTab(
     statAvg: Double?,
     onResetStats: () -> Unit
 ) {
+    val p = LocalDmtPalette.current
     val danger = reading.isHv || reading.isShort
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
         // Gömülü OLED Ölçüm Paneli
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(DisplayBg)
-                .border(1.dp, if (danger) FaultRed else HairlineHi, RoundedCornerShape(6.dp))
-                .padding(14.dp)
+        DmtPanel(
+            modifier = Modifier.fillMaxWidth(),
+            bg = p.display,
+            edge = if (danger) p.fault else p.hairlineHi,
+            pad = PaddingValues(14.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     reading.modeName.uppercase(Locale.US),
-                    color = CyanTrace,
+                    color = p.accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = dmtMono(),
                     letterSpacing = 1.sp
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Annunciator("HOLD", reading.isHold, AmberHold)
-                    Annunciator("REL", reading.isRel, SignalGreen)
-                    Annunciator("HV!", reading.isHv, FaultRed)
-                    if (reading.isShort) Annunciator("SHORT", true, FaultRed)
+                    Annunciator("HOLD", reading.isHold, p.hold)
+                    Annunciator("REL", reading.isRel, p.ok)
+                    Annunciator("HV!", reading.isHv, p.fault)
+                    if (reading.isShort) Annunciator("SHORT", true, p.fault)
                 }
             }
 
@@ -795,25 +863,26 @@ private fun LiveMeterTab(
             ) {
                 Text(
                     text = reading.formattedValue,
-                    color = if (danger) FaultRed else InkMain,
+                    color = if (danger) p.fault else p.ink,
                     fontSize = 60.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = dmtMono(),
+                    style = TextStyle(fontFeatureSettings = "tnum"),
                     maxLines = 1
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = reading.unitStr,
-                    color = if (danger) FaultRed else CyanTrace,
+                    color = if (danger) p.fault else p.accent,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = dmtMono(),
                     modifier = Modifier.padding(bottom = 10.dp)
                 )
             }
 
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
             Spacer(Modifier.height(8.dp))
             // Saf dijital alt telemetri satırı: PK-PK (MAX-MIN), RX paket sayacı, durum
             val pkpk = if (statMin != null && statMax != null) {
@@ -824,8 +893,8 @@ private fun LiveMeterTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("PK-PK $pkpk", color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                Text("RX #${reading.rxCount}", color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Text("PK-PK $pkpk", color = p.inkMuted, fontSize = 11.sp, fontFamily = dmtMono())
+                Text("RX #${reading.rxCount}", color = p.inkMuted, fontSize = 11.sp, fontFamily = dmtMono())
             }
         }
 
@@ -842,26 +911,23 @@ private fun LiveMeterTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(6.dp))
-                .background(PanelBg)
-                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+                .background(p.panel)
+                .border(1.dp, p.hairline, RoundedCornerShape(6.dp))
                 .height(IntrinsicSize.Min)
         ) {
             StatCell("MIN", statMin?.let { String.format(Locale.US, "%.3f", it) } ?: "---", Modifier.weight(1f))
-            Box(Modifier.fillMaxHeight().width(1.dp).background(Hairline))
+            Box(Modifier.fillMaxHeight().width(1.dp).background(p.hairline))
             StatCell("AVG", statAvg?.let { String.format(Locale.US, "%.3f", it) } ?: "---", Modifier.weight(1f))
-            Box(Modifier.fillMaxHeight().width(1.dp).background(Hairline))
+            Box(Modifier.fillMaxHeight().width(1.dp).background(p.hairline))
             StatCell("MAX", statMax?.let { String.format(Locale.US, "%.3f", it) } ?: "---", Modifier.weight(1f))
         }
 
         // Osiloskop Tarzı Canlı Trend Grafiği
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .clip(RoundedCornerShape(6.dp))
-                .background(DisplayBg)
-                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
-                .padding(10.dp)
+        DmtPanel(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            bg = p.display,
+            edge = p.hairline,
+            pad = PaddingValues(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -870,17 +936,17 @@ private fun LiveMeterTab(
             ) {
                 Text(
                     "TREND · ${history.size}/120",
-                    color = InkMuted,
+                    color = p.inkMuted,
                     fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = dmtMono(),
                     letterSpacing = 1.sp
                 )
                 Text(
                     "SIFIRLA",
-                    color = CyanTrace,
+                    color = p.accent,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = dmtMono(),
                     modifier = Modifier.clickable(onClick = onResetStats).padding(4.dp)
                 )
             }
@@ -894,11 +960,11 @@ private fun LiveMeterTab(
                     val dash = PathEffect.dashPathEffect(floatArrayOf(4f, 6f), 0f)
                     for (i in 0..4) {
                         val y = h * i / 4f
-                        drawLine(Hairline, Offset(0f, y), Offset(w, y), 1f, pathEffect = dash)
+                        drawLine(p.hairline, Offset(0f, y), Offset(w, y), 1f, pathEffect = dash)
                     }
                     for (i in 1..7) {
                         val x = w * i / 8f
-                        drawLine(Hairline, Offset(x, 0f), Offset(x, h), 1f, pathEffect = dash)
+                        drawLine(p.hairline, Offset(x, 0f), Offset(x, h), 1f, pathEffect = dash)
                     }
                     if (history.size >= 2 && minV != null && maxV != null) {
                         val span = (maxV - minV).let { if (it < 1e-6) 1.0 else it }
@@ -920,24 +986,24 @@ private fun LiveMeterTab(
                         fillPath.close()
                         drawPath(
                             fillPath,
-                            brush = Brush.verticalGradient(listOf(CyanTrace.copy(alpha = 0.22f), Color.Transparent))
+                            brush = Brush.verticalGradient(listOf(p.accent.copy(alpha = 0.22f), Color.Transparent))
                         )
-                        drawPath(linePath, CyanTrace, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
+                        drawPath(linePath, p.accent, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
                     }
                 }
                 if (maxV != null && minV != null) {
                     Text(
                         String.format(Locale.US, "%.2f", maxV),
-                        color = InkMuted,
+                        color = p.inkMuted,
                         fontSize = 9.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = dmtMono(),
                         modifier = Modifier.align(Alignment.TopStart)
                     )
                     Text(
                         String.format(Locale.US, "%.2f", minV),
-                        color = InkMuted,
+                        color = p.inkMuted,
                         fontSize = 9.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = dmtMono(),
                         modifier = Modifier.align(Alignment.BottomStart)
                     )
                 }
@@ -948,46 +1014,65 @@ private fun LiveMeterTab(
 
 @Composable
 private fun Annunciator(text: String, active: Boolean, activeColor: Color) {
+    val p = LocalDmtPalette.current
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(3.dp))
             .background(if (active) activeColor.copy(alpha = 0.2f) else Color.Transparent)
-            .border(1.dp, if (active) activeColor else InkDim, RoundedCornerShape(3.dp))
+            .border(1.dp, if (active) activeColor else p.inkDim, RoundedCornerShape(3.dp))
             .padding(horizontal = 5.dp, vertical = 1.dp)
     ) {
         Text(
             text,
-            color = if (active) activeColor else InkDim,
+            color = if (active) activeColor else p.inkDim,
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace
+            fontFamily = dmtMono()
         )
     }
 }
 
 @Composable
 private fun StatCell(label: String, value: String, modifier: Modifier) {
+    val p = LocalDmtPalette.current
     Column(
         modifier = modifier.padding(vertical = 8.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(label, color = InkMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.sp)
+        Text(label, color = p.inkMuted, fontSize = 9.sp, fontFamily = dmtMono(), letterSpacing = 1.sp)
         Spacer(Modifier.height(2.dp))
-        Text(value, color = InkMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+        Text(value, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, fontFamily = dmtMono())
     }
 }
 
 @Composable
 private fun TechButton(
     text: String,
-    accent: Color = CyanTrace,
+    accent: Color = LocalDmtPalette.current.accent,
     filled: Boolean = false,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val borderCol = if (enabled) accent else InkDim
-    val bgCol = if (filled && enabled) accent.copy(alpha = 0.2f) else PanelBg
+    val p = LocalDmtPalette.current
+    if (LocalMaterialStyle.current) {
+        FilledTonalButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = modifier,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = if (filled) accent.copy(alpha = 0.2f) else p.panel,
+                contentColor = if (filled) accent else p.ink,
+                disabledContainerColor = p.panel,
+                disabledContentColor = p.inkDim
+            )
+        ) {
+            Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
+        return
+    }
+    val borderCol = if (enabled) accent else p.inkDim
+    val bgCol = if (filled && enabled) accent.copy(alpha = 0.2f) else p.panel
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(5.dp))
@@ -999,10 +1084,10 @@ private fun TechButton(
     ) {
         Text(
             text,
-            color = if (enabled) (if (filled) accent else InkMain) else InkDim,
+            color = if (enabled) (if (filled) accent else p.ink) else p.inkDim,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = dmtMono(),
             letterSpacing = 0.4.sp,
             maxLines = 1,
             softWrap = false,
@@ -1108,6 +1193,7 @@ private fun ScreenshotTab(
     onClearHw: () -> Unit,
     onShare: (Boolean) -> Unit
 ) {
+    val p = LocalDmtPalette.current
     val showingHw = hwBitmap != null
     val liveBmp = remember(reading, statMin, statAvg, statMax) {
         renderVirtualScreenBitmap(reading, statMin, statAvg, statMax)
@@ -1116,14 +1202,14 @@ private fun ScreenshotTab(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             TechButton(
                 text = "PNG PAYLAŞ (0 ms)",
-                accent = SignalGreen,
+                accent = p.ok,
                 filled = true,
                 modifier = Modifier.weight(1f),
                 onClick = { onShare(showingHw) }
             )
             TechButton(
                 text = if (busy) "ÇEKİLİYOR..." else "DONANIM SS",
-                accent = CyanTrace,
+                accent = p.accent,
                 enabled = !busy,
                 onClick = onCaptureHw
             )
@@ -1135,17 +1221,17 @@ private fun ScreenshotTab(
         ) {
             Text(
                 if (showingHw) info else "CANLI SANAL EKRAN · 0 ms (BLE/LAN)",
-                color = InkMuted,
+                color = p.inkMuted,
                 fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace
+                fontFamily = dmtMono()
             )
             if (showingHw) {
                 Text(
                     "CANLIYA DÖN",
-                    color = CyanTrace,
+                    color = p.accent,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = dmtMono(),
                     modifier = Modifier.clickable(onClick = onClearHw).padding(4.dp)
                 )
             }
@@ -1155,8 +1241,8 @@ private fun ScreenshotTab(
                 .fillMaxWidth()
                 .aspectRatio(320f / 240f)
                 .clip(RoundedCornerShape(6.dp))
-                .background(DisplayBg)
-                .border(1.dp, HairlineHi, RoundedCornerShape(6.dp)),
+                .background(p.display)
+                .border(1.dp, p.hairlineHi, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center
         ) {
             Image(
@@ -1176,46 +1262,46 @@ private fun DataloggerTab(
     onClear: () -> Unit,
     onExportCsv: () -> Unit
 ) {
+    val p = LocalDmtPalette.current
     val fmt = remember { SimpleDateFormat("HH:mm:ss.S", Locale.US) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             TechButton(
                 text = if (recording) "DURDUR (${logs.size})" else "KAYIT BAŞLAT",
-                accent = if (recording) FaultRed else SignalGreen,
+                accent = if (recording) p.fault else p.ok,
                 filled = true,
                 modifier = Modifier.weight(1f),
                 onClick = onToggle
             )
-            TechButton("CSV", CyanTrace, enabled = logs.isNotEmpty(), onClick = onExportCsv)
-            TechButton("SİL", InkMuted, enabled = logs.isNotEmpty(), onClick = onClear)
+            TechButton("CSV", p.accent, enabled = logs.isNotEmpty(), onClick = onExportCsv)
+            TechButton("SİL", p.inkMuted, enabled = logs.isNotEmpty(), onClick = onClear)
         }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(6.dp))
-                .background(DisplayBg)
-                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+        DmtPanel(
+            modifier = Modifier.fillMaxSize(),
+            bg = p.display,
+            edge = p.hairline,
+            pad = PaddingValues(0.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().background(PanelBg).padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().background(p.panel).padding(horizontal = 10.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("ZAMAN", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                Text("MOD", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                Text("DEĞER", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                Text("ZAMAN", color = p.inkMuted, fontSize = 10.sp, fontFamily = dmtMono())
+                Text("MOD", color = p.inkMuted, fontSize = 10.sp, fontFamily = dmtMono())
+                Text("DEĞER", color = p.inkMuted, fontSize = 10.sp, fontFamily = dmtMono())
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
             LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
                 items(logs.take(300)) { e ->
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(fmt.format(Date(e.timestampMs)), color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                        Text(e.mode, color = CyanTrace, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                        Text("${e.formatted} ${e.unit}", color = InkMain, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        Text(fmt.format(Date(e.timestampMs)), color = p.inkMuted, fontSize = 11.sp, fontFamily = dmtMono())
+                        Text(e.mode, color = p.accent, fontSize = 11.sp, fontFamily = dmtMono())
+                        Text("${e.formatted} ${e.unit}", color = p.ink, fontSize = 12.sp, fontFamily = dmtMono())
                     }
-                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(Hairline))
+                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(p.hairline))
                 }
             }
         }
@@ -1238,8 +1324,11 @@ private fun DeviceOtaTab(
     onSendCtrl: (Int, Int) -> Unit,
     onProvisionWifi: (String, String) -> Unit,
     onRefreshStatus: () -> Unit,
-    onPickOta: (String) -> Unit
+    onPickOta: (String) -> Unit,
+    colorSrc: String,
+    onColorSrc: (String) -> Unit
 ) {
+    val p = LocalDmtPalette.current
     var provSsid by remember { mutableStateOf("") }
     var provPass by remember { mutableStateOf("") }
 
@@ -1257,14 +1346,12 @@ private fun DeviceOtaTab(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
     ) {
         // 1. Ölçüm Modu (3 geniş sütun, sıfır taşma, aktif mod vurgulu)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(PanelBg)
-                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        DmtPanel(
+            modifier = Modifier.fillMaxWidth(),
+            bg = p.panel,
+            edge = p.hairline,
+            pad = PaddingValues(12.dp),
+            spacing = 8.dp
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1273,18 +1360,18 @@ private fun DeviceOtaTab(
             ) {
                 Text(
                     "ÖLÇÜM MODU (${if (useBle) "BLE" else "LAN"})",
-                    color = CyanTrace,
+                    color = p.accent,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = dmtMono(),
                     letterSpacing = 1.sp
                 )
                 Text(
                     reading.modeName.uppercase(Locale.US),
-                    color = SignalGreen,
+                    color = p.ok,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = dmtMono()
                 )
             }
             val modeRows = listOf(
@@ -1304,30 +1391,30 @@ private fun DeviceOtaTab(
                         }
                         TechButton(
                             text = lbl,
-                            accent = if (active) CyanTrace else InkMuted,
+                            accent = if (active) p.accent else p.inkMuted,
                             filled = active,
                             modifier = Modifier.weight(1f)
                         ) { onSendCtrl(1, wireId) }
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 TechButton(
                     text = if (reading.isHold) "HOLD: AÇIK" else "HOLD",
-                    accent = if (reading.isHold) AmberHold else InkMuted,
+                    accent = if (reading.isHold) p.hold else p.inkMuted,
                     filled = reading.isHold,
                     modifier = Modifier.weight(1f)
                 ) { onSendCtrl(6, 1) }
                 TechButton(
                     text = if (reading.isAutoHold) "OTO-TUT: AÇIK" else "OTO-TUT",
-                    accent = if (reading.isAutoHold) CyanTrace else InkMuted,
+                    accent = if (reading.isAutoHold) p.accent else p.inkMuted,
                     filled = reading.isAutoHold,
                     modifier = Modifier.weight(1f)
                 ) { onSendCtrl(6, 3) }
                 TechButton(
                     text = if (reading.isRel) "REL: AÇIK" else "REL",
-                    accent = if (reading.isRel) SignalGreen else InkMuted,
+                    accent = if (reading.isRel) p.ok else p.inkMuted,
                     filled = reading.isRel,
                     modifier = Modifier.weight(1f)
                 ) { onSendCtrl(6, 2) }
@@ -1335,14 +1422,11 @@ private fun DeviceOtaTab(
         }
 
         // 2. Multimetre Ayarları (DMT-99 iç menüsüyle birebir tutarlı, canlı senkronize liste)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(PanelBg)
-                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
+        DmtPanel(
+            modifier = Modifier.fillMaxWidth(),
+            bg = p.panel,
+            edge = p.hairline,
+            pad = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -1351,17 +1435,17 @@ private fun DeviceOtaTab(
             ) {
                 Text(
                     "MULTİMETRE AYARLARI",
-                    color = CyanTrace,
+                    color = p.accent,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = dmtMono(),
                     letterSpacing = 1.sp
                 )
                 Text(
                     if (reading.hasCfg) "SENKRONİZE" else "BEKLENİYOR",
-                    color = if (reading.hasCfg) SignalGreen else InkDim,
+                    color = if (reading.hasCfg) p.ok else p.inkDim,
                     fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = dmtMono()
                 )
             }
             SettingValueRow("Dil", langNames[reading.langIdx.coerceIn(0, 1)]) {
@@ -1379,7 +1463,7 @@ private fun DeviceOtaTab(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Parlaklık", color = InkMain, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                Text("Parlaklık", color = p.ink, fontSize = 13.sp, fontFamily = dmtMono())
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StepPill("-") {
                         val next = (reading.brightnessPct - 10).coerceAtLeast(10)
@@ -1387,10 +1471,10 @@ private fun DeviceOtaTab(
                     }
                     Text(
                         "%${reading.brightnessPct}",
-                        color = CyanTrace,
+                        color = p.accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = dmtMono(),
                         modifier = Modifier.width(42.dp),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
@@ -1400,21 +1484,21 @@ private fun DeviceOtaTab(
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(Hairline))
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(p.hairline))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Oto-Tut süresi", color = InkMain, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                Text("Oto-Tut süresi", color = p.ink, fontSize = 13.sp, fontFamily = dmtMono())
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StepPill("-") { onSendCtrl(14, (reading.autoHoldSec - 1).coerceAtLeast(1)) }
                     Text(
                         "${reading.autoHoldSec} sn",
-                        color = CyanTrace,
+                        color = p.accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = dmtMono(),
                         modifier = Modifier.width(42.dp),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
@@ -1440,6 +1524,11 @@ private fun DeviceOtaTab(
             SettingValueRow("Stil", styleNames[reading.styleIdx]) {
                 onSendCtrl(15, 1 - reading.styleIdx)
             }
+            if (Build.VERSION.SDK_INT >= 31) {
+                SettingValueRow("Renk kaynağı", if (colorSrc == "wall") "Duvar kâğıdı" else "Cihaz teması") {
+                    onColorSrc(if (colorSrc == "wall") "device" else "wall")
+                }
+            }
             SettingValueRow("Konsol", "AÇ", onClick = onOpenConsole)
             SettingToggleRow("Wi-Fi", reading.wifiEn) {
                 onSendCtrl(5, if (reading.wifiEn) 0 else 1)
@@ -1450,37 +1539,33 @@ private fun DeviceOtaTab(
         }
 
         // 2. BLE Üzerinden Wi-Fi Kurulumu (NVS Kayıt)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(PanelBg)
-                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        DmtPanel(
+            modifier = Modifier.fillMaxWidth(),
+            bg = p.panel,
+            edge = p.hairline,
+            pad = PaddingValues(12.dp),
+            spacing = 8.dp
         ) {
-            Text("WI-FI KURULUMU (BLE → ESP32 FLASH)", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.sp)
+            Text("WI-FI KURULUMU (BLE → ESP32 FLASH)", color = p.inkMuted, fontSize = 10.sp, fontFamily = dmtMono(), letterSpacing = 1.sp)
             TechTextField(provSsid, { provSsid = it }, "Wi-Fi Ağ Adı (SSID)")
             TechTextField(provPass, { provPass = it }, "Wi-Fi Şifresi")
-            TechButton("ESP32'YE KAYDET VE BAĞLAN (BLE)", SignalGreen, filled = true, enabled = provSsid.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            TechButton("ESP32'YE KAYDET VE BAĞLAN (BLE)", p.ok, filled = true, enabled = provSsid.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                 onProvisionWifi(provSsid, provPass)
             }
         }
 
         // 3. LAN & Cihaz Durumu
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(PanelBg)
-                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        DmtPanel(
+            modifier = Modifier.fillMaxWidth(),
+            bg = p.panel,
+            edge = p.hairline,
+            pad = PaddingValues(12.dp),
+            spacing = 8.dp
         ) {
-            Text("LAN ADRESİ", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.sp)
+            Text("LAN ADRESİ", color = p.inkMuted, fontSize = 10.sp, fontFamily = dmtMono(), letterSpacing = 1.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) { TechTextField(wifiIp, onIpChange, "192.168.0.70") }
-                TechButton("SORGULA", CyanTrace, onClick = onRefreshStatus)
+                TechButton("SORGULA", p.accent, onClick = onRefreshStatus)
             }
             KeyValRow("ESP32 FW", devVer)
             KeyValRow("OTA SLOT", devSlot)
@@ -1490,26 +1575,24 @@ private fun DeviceOtaTab(
         }
 
         // 4. Kablosuz Firmware Güncelleme
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(PanelBg)
-                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        DmtPanel(
+            modifier = Modifier.fillMaxWidth(),
+            bg = p.panel,
+            edge = p.hairline,
+            pad = PaddingValues(12.dp),
+            spacing = 10.dp
         ) {
-            Text("KABLOSUZ FIRMWARE (OTA)", color = InkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.sp)
+            Text("KABLOSUZ FIRMWARE (OTA)", color = p.inkMuted, fontSize = 10.sp, fontFamily = dmtMono(), letterSpacing = 1.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                TechButton("DMT-99 .BIN", CyanTrace, filled = true, enabled = !otaBusy, modifier = Modifier.weight(1f)) {
+                TechButton("DMT-99 .BIN", p.accent, filled = true, enabled = !otaBusy, modifier = Modifier.weight(1f)) {
                     onPickOta("/rvswd/flash")
                 }
-                TechButton("ESP32 .BIN", AmberHold, enabled = !otaBusy, modifier = Modifier.weight(1f)) {
+                TechButton("ESP32 .BIN", p.hold, enabled = !otaBusy, modifier = Modifier.weight(1f)) {
                     onPickOta("/ota/esp32")
                 }
             }
             if (otaMsg.isNotEmpty()) {
-                Text(otaMsg, color = SignalGreen, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                Text(otaMsg, color = p.ok, fontSize = 11.sp, fontFamily = dmtMono())
             }
         }
     }
@@ -1517,23 +1600,24 @@ private fun DeviceOtaTab(
 
 @Composable
 private fun TechTextField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    val p = LocalDmtPalette.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(4.dp))
-            .background(DisplayBg)
-            .border(1.dp, HairlineHi, RoundedCornerShape(4.dp))
+            .background(p.display)
+            .border(1.dp, p.hairlineHi, RoundedCornerShape(4.dp))
             .padding(horizontal = 10.dp, vertical = 10.dp)
     ) {
         if (value.isEmpty()) {
-            Text(placeholder, color = InkDim, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+            Text(placeholder, color = p.inkDim, fontSize = 13.sp, fontFamily = dmtMono())
         }
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            textStyle = TextStyle(color = InkMain, fontSize = 13.sp, fontFamily = FontFamily.Monospace),
-            cursorBrush = SolidColor(CyanTrace),
+            textStyle = TextStyle(color = p.ink, fontSize = 13.sp, fontFamily = dmtMono()),
+            cursorBrush = SolidColor(p.accent),
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -1541,14 +1625,16 @@ private fun TechTextField(value: String, onValueChange: (String) -> Unit, placeh
 
 @Composable
 private fun KeyValRow(k: String, v: String) {
+    val p = LocalDmtPalette.current
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(k, color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-        Text(v, color = InkMain, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
+        Text(k, color = p.inkMuted, fontSize = 11.sp, fontFamily = dmtMono())
+        Text(v, color = p.ink, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = dmtMono())
     }
 }
 
 @Composable
 private fun SettingValueRow(label: String, value: String, showDivider: Boolean = true, onClick: () -> Unit) {
+    val p = LocalDmtPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1557,25 +1643,36 @@ private fun SettingValueRow(label: String, value: String, showDivider: Boolean =
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = InkMain, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+        Text(label, color = p.ink, fontSize = 13.sp, fontFamily = dmtMono())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 value,
-                color = CyanTrace,
+                color = p.accent,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = dmtMono(),
                 maxLines = 1,
                 softWrap = false
             )
-            Text(">", color = InkDim, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+            Text(">", color = p.inkDim, fontSize = 12.sp, fontFamily = dmtMono())
         }
     }
-    if (showDivider) Box(Modifier.fillMaxWidth().height(0.5.dp).background(Hairline))
+    if (showDivider) Box(Modifier.fillMaxWidth().height(0.5.dp).background(p.hairline))
 }
 
 @Composable
 private fun SettingToggleRow(label: String, isOn: Boolean, showDivider: Boolean = true, onClick: () -> Unit) {
+    val p = LocalDmtPalette.current
+    if (LocalMaterialStyle.current) {
+        ListItem(
+            headlineContent = { Text(label) },
+            trailingContent = { Switch(checked = isOn, onCheckedChange = null) },
+            modifier = Modifier.clickable(onClick = onClick),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+        )
+        if (showDivider) HorizontalDivider(color = p.hairline)
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1584,12 +1681,12 @@ private fun SettingToggleRow(label: String, isOn: Boolean, showDivider: Boolean 
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = InkMain, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+        Text(label, color = p.ink, fontSize = 13.sp, fontFamily = dmtMono())
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(4.dp))
-                .background(if (isOn) SignalGreen.copy(alpha = 0.16f) else DisplayBg)
-                .border(1.dp, if (isOn) SignalGreen else HairlineHi, RoundedCornerShape(4.dp))
+                .background(if (isOn) p.ok.copy(alpha = 0.16f) else p.display)
+                .border(1.dp, if (isOn) p.ok else p.hairlineHi, RoundedCornerShape(4.dp))
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1598,32 +1695,33 @@ private fun SettingToggleRow(label: String, isOn: Boolean, showDivider: Boolean 
                 modifier = Modifier
                     .size(7.dp)
                     .clip(CircleShape)
-                    .background(if (isOn) SignalGreen else InkDim)
+                    .background(if (isOn) p.ok else p.inkDim)
             )
             Text(
                 if (isOn) "AÇIK" else "KAPALI",
-                color = if (isOn) SignalGreen else InkMuted,
+                color = if (isOn) p.ok else p.inkMuted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
+                fontFamily = dmtMono()
             )
         }
     }
-    if (showDivider) Box(Modifier.fillMaxWidth().height(0.5.dp).background(Hairline))
+    if (showDivider) Box(Modifier.fillMaxWidth().height(0.5.dp).background(p.hairline))
 }
 
 @Composable
 private fun StepPill(symbol: String, onClick: () -> Unit) {
+    val p = LocalDmtPalette.current
     Box(
         modifier = Modifier
             .size(width = 34.dp, height = 28.dp)
             .clip(RoundedCornerShape(4.dp))
-            .background(DisplayBg)
-            .border(1.dp, HairlineHi, RoundedCornerShape(4.dp))
+            .background(p.display)
+            .border(1.dp, p.hairlineHi, RoundedCornerShape(4.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(symbol, color = InkMain, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        Text(symbol, color = p.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = dmtMono())
     }
 }
 
@@ -1635,6 +1733,7 @@ private fun GamepadTab(
     physMask: Int,
     onBit: (bit: Int, down: Boolean) -> Unit
 ) {
+    val p = LocalDmtPalette.current
     // Gönderim kökte (physPadMask | virtMask); burada yalnızca sanal tuşlar ve gösterim
     val combined = virtMask or physMask
 
@@ -1645,14 +1744,12 @@ private fun GamepadTab(
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         // Üst durum bandı
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(PanelBg)
-                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        DmtPanel(
+            modifier = Modifier.fillMaxWidth(),
+            bg = p.panel,
+            edge = p.hairline,
+            pad = PaddingValues(12.dp),
+            spacing = 6.dp
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1661,38 +1758,37 @@ private fun GamepadTab(
             ) {
                 Text(
                     "KABLOSUZ GAMEPAD (${if (useBle) "BLE" else "LAN"})",
-                    color = CyanTrace,
+                    color = p.accent,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = dmtMono(),
                     letterSpacing = 1.sp
                 )
                 Text(
                     if (connected) "AKTİF" else "BAĞLI DEĞİL",
-                    color = if (connected) SignalGreen else FaultRed,
+                    color = if (connected) p.ok else p.fault,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = dmtMono()
                 )
             }
             Text(
                 "DMT-99'u V + POWER ile Konsol modunda açın. Telefona bağlı Xbox / PS / USB kol da otomatik çalışır.",
-                color = InkMuted,
+                color = p.inkMuted,
                 fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace
+                fontFamily = dmtMono()
             )
             KeyValRow("AKTİF BİT MASKESİ", "0x" + combined.toString(16).uppercase(Locale.US).padStart(2, '0'))
         }
 
         // Orta alan: Sanal D-PAD + A/B butonları
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(DisplayBg)
-                .border(1.dp, HairlineHi, RoundedCornerShape(8.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+        DmtPanel(
+            modifier = Modifier.fillMaxWidth(),
+            bg = p.display,
+            edge = p.hairlineHi,
+            pad = PaddingValues(16.dp),
+            spacing = 20.dp,
+            radius = 8.dp
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1704,19 +1800,19 @@ private fun GamepadTab(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    PadHoldButton("▲", (combined and (1 shl 4)) != 0, CyanTrace, 56.dp, 52.dp) { setBit(1 shl 4, it) }
+                    PadHoldButton("▲", (combined and (1 shl 4)) != 0, p.accent, 56.dp, 52.dp) { setBit(1 shl 4, it) }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PadHoldButton("◄", (combined and (1 shl 6)) != 0, CyanTrace, 56.dp, 52.dp) { setBit(1 shl 6, it) }
+                        PadHoldButton("◄", (combined and (1 shl 6)) != 0, p.accent, 56.dp, 52.dp) { setBit(1 shl 6, it) }
                         Box(
                             modifier = Modifier
                                 .size(56.dp, 52.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(PanelBg)
-                                .border(1.dp, Hairline, RoundedCornerShape(6.dp))
+                                .background(p.panel)
+                                .border(1.dp, p.hairline, RoundedCornerShape(6.dp))
                         )
-                        PadHoldButton("►", (combined and (1 shl 7)) != 0, CyanTrace, 56.dp, 52.dp) { setBit(1 shl 7, it) }
+                        PadHoldButton("►", (combined and (1 shl 7)) != 0, p.accent, 56.dp, 52.dp) { setBit(1 shl 7, it) }
                     }
-                    PadHoldButton("▼", (combined and (1 shl 5)) != 0, CyanTrace, 56.dp, 52.dp) { setBit(1 shl 5, it) }
+                    PadHoldButton("▼", (combined and (1 shl 5)) != 0, p.accent, 56.dp, 52.dp) { setBit(1 shl 5, it) }
                 }
 
                 // Sağ aksiyon butonları (B & A / ATEŞ)
@@ -1724,8 +1820,8 @@ private fun GamepadTab(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    PadHoldButton("A / ATEŞ", (combined and (1 shl 0)) != 0, SignalGreen, 118.dp, 64.dp) { setBit(1 shl 0, it) }
-                    PadHoldButton("B", (combined and (1 shl 1)) != 0, AmberHold, 118.dp, 58.dp) { setBit(1 shl 1, it) }
+                    PadHoldButton("A / ATEŞ", (combined and (1 shl 0)) != 0, p.ok, 118.dp, 64.dp) { setBit(1 shl 0, it) }
+                    PadHoldButton("B", (combined and (1 shl 1)) != 0, p.hold, 118.dp, 58.dp) { setBit(1 shl 1, it) }
                 }
             }
 
@@ -1735,10 +1831,10 @@ private fun GamepadTab(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(Modifier.weight(1f)) {
-                    PadHoldButton("SELECT", (combined and (1 shl 2)) != 0, InkMuted, 160.dp, 46.dp, fillWidth = true) { setBit(1 shl 2, it) }
+                    PadHoldButton("SELECT", (combined and (1 shl 2)) != 0, p.inkMuted, 160.dp, 46.dp, fillWidth = true) { setBit(1 shl 2, it) }
                 }
                 Box(Modifier.weight(1f)) {
-                    PadHoldButton("START", (combined and (1 shl 3)) != 0, CyanTrace, 160.dp, 46.dp, fillWidth = true) { setBit(1 shl 3, it) }
+                    PadHoldButton("START", (combined and (1 shl 3)) != 0, p.accent, 160.dp, 46.dp, fillWidth = true) { setBit(1 shl 3, it) }
                 }
             }
         }
@@ -1746,9 +1842,9 @@ private fun GamepadTab(
         // Alt not: VOLT-DOOM & NES eşleşmesi
         Text(
             "NES: D-PAD + A / B / START / SELECT   ·   VOLT-DOOM: D-PAD + ATEŞ",
-            color = InkDim,
+            color = p.inkDim,
             fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = dmtMono(),
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
     }
@@ -1764,10 +1860,11 @@ private fun PadHoldButton(
     fillWidth: Boolean = false,
     onPressChanged: (Boolean) -> Unit
 ) {
+    val p = LocalDmtPalette.current
     val mod = (if (fillWidth) Modifier.fillMaxWidth().height(height) else Modifier.size(width, height))
         .clip(RoundedCornerShape(8.dp))
-        .background(if (pressed) accent.copy(alpha = 0.28f) else PanelBg)
-        .border(if (pressed) 2.dp else 1.dp, if (pressed) accent else HairlineHi, RoundedCornerShape(8.dp))
+        .background(if (pressed) accent.copy(alpha = 0.28f) else p.panel)
+        .border(if (pressed) 2.dp else 1.dp, if (pressed) accent else p.hairlineHi, RoundedCornerShape(8.dp))
         .pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
@@ -1782,10 +1879,10 @@ private fun PadHoldButton(
     Box(modifier = mod, contentAlignment = Alignment.Center) {
         Text(
             label,
-            color = if (pressed) accent else InkMain,
+            color = if (pressed) accent else p.ink,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = dmtMono(),
             maxLines = 1,
             softWrap = false
         )
@@ -1879,16 +1976,15 @@ private fun computeResistorInfo(r: MeterReading): ResistorInfo? {
 
 @Composable
 private fun ResistorCodeCard(info: ResistorInfo) {
+    val p = LocalDmtPalette.current
     val diffStr = String.format(Locale.US, "%+.1f%%", info.diffPct)
-    val diffCol = if (kotlin.math.abs(info.diffPct) <= 5.0) SignalGreen else AmberHold
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .background(PanelBg)
-            .border(1.dp, HairlineHi, RoundedCornerShape(6.dp))
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+    val diffCol = if (kotlin.math.abs(info.diffPct) <= 5.0) p.ok else p.hold
+    DmtPanel(
+        modifier = Modifier.fillMaxWidth(),
+        bg = p.panel,
+        edge = p.hairlineHi,
+        pad = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+        spacing = 7.dp
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1896,10 +1992,10 @@ private fun ResistorCodeCard(info: ResistorInfo) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("E24 ${info.stdLabel}", color = CyanTrace, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                Text(diffStr, color = diffCol, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text("E24 ${info.stdLabel}", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = dmtMono())
+                Text(diffStr, color = diffCol, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = dmtMono())
             }
-            Text("SMD ${info.smdCode} · ±5%", color = InkMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Text("SMD ${info.smdCode} · ±5%", color = p.inkMuted, fontSize = 11.sp, fontFamily = dmtMono())
         }
         // Vektör 4-Bant Direnç Gövdesi
         Canvas(modifier = Modifier.fillMaxWidth().height(26.dp)) {
@@ -1947,9 +2043,9 @@ private fun ResistorCodeCard(info: ResistorInfo) {
                             .size(9.dp)
                             .clip(RoundedCornerShape(2.dp))
                             .background(b.color)
-                            .border(0.5.dp, HairlineHi, RoundedCornerShape(2.dp))
+                            .border(0.5.dp, p.hairlineHi, RoundedCornerShape(2.dp))
                     )
-                    Text(b.name, color = InkMain, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    Text(b.name, color = p.ink, fontSize = 10.sp, fontFamily = dmtMono())
                 }
             }
         }
