@@ -53,7 +53,8 @@ static void check(const fontset_t *F) {
         if (has(all[k], '0')) assert(gfx_text_w(all[k], "1111") == gfx_text_w(all[k], "8888"));
     assert(gfx_text_w(all[5], "-999.9") <= 240); // birime yer kalmalı
     need(all[6], "0123456789.-OL %");
-    assert(gfx_text_w(all[6], "-8.888") <= 304); // Büyük görünüm: değer tek başına sığmalı
+    assert(gfx_text_w(all[6], "8.888") <= 312); // Büyük görünüm: rakam tek başına sığmalı
+    assert(gfx_text_w(&F->xl, "-") + gfx_text_w(all[6], "8.888") <= 318); // negatif: eksi xl ile önde, 2..319 arası
     for (const char *u[] = {"MHz", "kHz", "MΩ", "kΩ", "µA", "mA", "nF", "µF", "mF", "°C"}, **q = u; q < u + 10; q++)
         assert(gfx_text_w(all[5], "999.9") + 8 + gfx_text_w(all[3], *q) <= 300);
 }

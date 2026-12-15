@@ -14,10 +14,13 @@ FAMILIES = ("walcf", "daecer")
 
 
 def big_size():
-    """"big" rakam yazısı: iki ailede de "-8.888" 304 pikselden dar kalan en büyük boyut."""
+    """"big" rakam yazısı: iki ailede de "8.888" 312 pikselden dar, önüne xl "-" konunca 318 pikselden dar kalan en büyük boyut."""
+    def adv(font, s):
+        return sum(round(font.getlength(c)) for c in s)  # gfx_text_w ile aynı: glif başına yuvarlanmış genişlik
+    def fam(f, n, style="Medium"):
+        return ImageFont.truetype(str(ROOT / f"assets/{f}-{style}.ttf"), n, layout_engine=ImageFont.Layout.BASIC)
     fits = [n for n in range(40, 200)
-            if all(round(ImageFont.truetype(str(ROOT / f"assets/{f}-Medium.ttf"), n,
-                                            layout_engine=ImageFont.Layout.BASIC).getlength("-8.888")) <= 304
+            if all(adv(fam(f, n), "8.888") <= 312 and adv(fam(f, 66), "-") + adv(fam(f, n), "8.888") <= 318
                    for f in FAMILIES)]
     assert fits and fits[-1] < 199, "big boyutu aralığın dışında"
     return max(fits)

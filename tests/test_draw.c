@@ -120,6 +120,14 @@ int main(void) {
     assert(count(themes[0].warn) > 0);
     ui_init(&u, &s); u.battery = 82; ui_feed(&u, &big[0], 900); u.rel_on = true;
     assert(same(shot(24), shot(240)));
+    // negatif değer (eksi xl ile önde): bantlı = tam ekran; değer 2..319 dışına taşmaz
+    for (int st = 0; st < STYLE_N; st++) {
+        settings_default(&s); s.view = VIEW_BIG; s.style = (uint8_t)st; ui_init(&u, &s); u.battery = 82; ui_feed(&u, &big[0], 900);
+        assert(same(shot(24), shot(240)));
+        a = shot(24);
+        for (int y = 36; y < 212; y++) assert(PX(0, y) == themes[0].bg && PX(1, y) == themes[0].bg && PX(318, y) == themes[0].bg && PX(319, y) == themes[0].bg);
+        free(a);
+    }
     // Material kart ve hap: bantlı çizim tam ekranla aynı, köşe pikseli arka planda kalır
     uint16_t *cf = card_shot(240), *c24 = card_shot(24), *k1 = card_shot(1);
     assert(!memcmp(cf, c24, LCD_W * LCD_H * 2) && !memcmp(cf, k1, LCD_W * LCD_H * 2));

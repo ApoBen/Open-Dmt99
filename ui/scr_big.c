@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "draw.h"
 
-// Büyük ölçüm: tek değer tam genişlikte, birim altında; alt satır kip durumunu gösterir.
+// Büyük ölçüm: değer yatay ve dikey ortalı, birimi altında; alt satır kip durumunu gösterir.
 void scr_big(const dc_t *d) {
     const theme_t *T = d->t;
     const fontset_t *F = d->f;
@@ -9,11 +9,24 @@ void scr_big(const dc_t *d) {
     char buf[12];
     const char *unit;
     uint16_t fg, ufg;
-    if (dr_material(d)) dr_card(d, 6, 36, 308, 176, T->sf1);
+    if (dr_material(d)) dr_card(d, 2, 36, 316, 176, T->sf1);
     dr_head(d, 14, 25, 14, T->bg);
     dr_value_parts(d, buf, &unit, &fg, &ufg);
-    dr_right(d, &F->big, 310, 170, buf, fg, T->bg);
-    if (*unit) dr_right(d, &F->l, 310, 205, unit, ufg, T->bg);
+    // Eksi xl ile, geri kalan rakamlar big ile; "----" ölçüm yazısı olduğundan negatif sayılmaz
+    bool neg = buf[0] == '-' && buf[1] != '-';
+    const char *digits = neg ? buf + 1 : buf;
+    int mw = neg ? gfx_text_w(&F->xl, "-") : 0;
+    int dt, dh, mt, mh, ut, uh;
+    gfx_glyph_box(&F->big, '8', &dt, &dh);   // rakam tepesi ve yüksekliği
+    gfx_glyph_box(&F->xl, '-', &mt, &mh);
+    gfx_glyph_box(&F->l, 'V', &ut, &uh);     // birim büyük harf yüksekliği
+    // Rakam + 10 px boşluk + birim bloğu 36..212 arasında dikey ortalı
+    int top = (36 + 212 - dh - 10 - ut) / 2, base = top + dt;
+    int w = mw + gfx_text_w(&F->big, digits), x = 160 - w / 2;
+    if (x < 2) x = 2;
+    if (neg) gfx_text(d->b, &F->xl, x, base - dt + dh / 2 + mt - mh / 2, "-", fg, T->bg); // eksi, rakam ortasına hizalı
+    gfx_text(d->b, &F->big, x + mw, base, digits, fg, T->bg);
+    if (*unit) dr_mid(d, &F->l, 160, top + dh + 10 + ut, unit, ufg, T->bg);
     // Alt satır: dr_head ile aynı öncelik (HV, Oto-Tut, REL, HOLD)
     if (u->have) {
         bool hv = ui_hv(u, d->now);

@@ -113,6 +113,12 @@ int gfx_text(band_t *b, const font_t *f, int x, int base, const char *utf8, uint
     return pen;
 }
 
+void gfx_glyph_box(const font_t *f, uint32_t cp, int *top, int *h) {
+    const glyph_t *g = find_glyph(f, cp);
+    *top = g ? g->y : 0;
+    *h = g ? g->h : 0;
+}
+
 int gfx_text_w(const font_t *f, const char *utf8) {
     int pen = 0;
     const char *s = utf8;
