@@ -18,6 +18,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -159,7 +160,7 @@ fun OpenDmt99App(physPadMask: Int = 0) {
     var savedStyle by remember { mutableIntStateOf(prefs.getInt("style", 0)) }
     var colorSrc by remember { mutableStateOf(prefs.getString("color_src", "device") ?: "device") }
     // Stil: bağlıyken cihazdan, değilken son kaydedilen değerden
-    val material = (if (connected) reading.styleIdx else savedStyle) == 1
+    val material = (if (reading.hasCfg) reading.styleIdx else savedStyle) == 1
     val scheme = remember(material, colorSrc, reading.themeIdx) {
         dmtColorScheme(material, colorSrc == "wall" && Build.VERSION.SDK_INT >= 31, reading.themeIdx, context)
     }
@@ -188,7 +189,7 @@ fun OpenDmt99App(physPadMask: Int = 0) {
 
     fun onNewReading(r: MeterReading) {
         reading = r
-        if (r.styleIdx != savedStyle) {
+        if (r.hasCfg && r.styleIdx != savedStyle) {
             savedStyle = r.styleIdx
             prefs.edit().putInt("style", r.styleIdx).apply()
         }
@@ -634,6 +635,44 @@ private fun DmtPanel(
     }
 }
 
+// Veri tablosu başlığı: Klasik monospace, Material tipografi ölçeği
+@Composable
+private fun DmtStatStrip(min: String, avg: String, max: String) {
+    val p = LocalDmtPalette.current
+    val cells: @Composable RowScope.() -> Unit = {
+        StatCell("MIN", min, Modifier.weight(1f))
+        Box(Modifier.fillMaxHeight().width(1.dp).background(p.hairline))
+        StatCell("AVG", avg, Modifier.weight(1f))
+        Box(Modifier.fillMaxHeight().width(1.dp).background(p.hairline))
+        StatCell("MAX", max, Modifier.weight(1f))
+    }
+    if (LocalMaterialStyle.current) {
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = p.panel)) {
+            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min), content = cells)
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(p.panel)
+                .border(1.dp, p.hairline, RoundedCornerShape(6.dp))
+                .height(IntrinsicSize.Min),
+            content = cells
+        )
+    }
+}
+
+@Composable
+private fun DmtCaption(text: String) {
+    val p = LocalDmtPalette.current
+    if (LocalMaterialStyle.current) {
+        Text(text, color = p.inkMuted, style = MaterialTheme.typography.labelMedium)
+    } else {
+        Text(text, color = p.inkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+    }
+}
+
 @Composable
 private fun ModeChip(text: String, active: Boolean, onClick: () -> Unit) {
     val p = LocalDmtPalette.current
@@ -907,20 +946,11 @@ private fun LiveMeterTab(
         }
 
         // Tek Şerit MİN / ORT / MAKS Tablosu
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(p.panel)
-                .border(1.dp, p.hairline, RoundedCornerShape(6.dp))
-                .height(IntrinsicSize.Min)
-        ) {
-            StatCell("MIN", statMin?.let { String.format(Locale.US, "%.3f", it) } ?: "---", Modifier.weight(1f))
-            Box(Modifier.fillMaxHeight().width(1.dp).background(p.hairline))
-            StatCell("AVG", statAvg?.let { String.format(Locale.US, "%.3f", it) } ?: "---", Modifier.weight(1f))
-            Box(Modifier.fillMaxHeight().width(1.dp).background(p.hairline))
-            StatCell("MAX", statMax?.let { String.format(Locale.US, "%.3f", it) } ?: "---", Modifier.weight(1f))
-        }
+        DmtStatStrip(
+            min = statMin?.let { String.format(Locale.US, "%.3f", it) } ?: "---",
+            avg = statAvg?.let { String.format(Locale.US, "%.3f", it) } ?: "---",
+            max = statMax?.let { String.format(Locale.US, "%.3f", it) } ?: "---"
+        )
 
         // Osiloskop Tarzı Canlı Trend Grafiği
         DmtPanel(
@@ -1015,6 +1045,21 @@ private fun LiveMeterTab(
 @Composable
 private fun Annunciator(text: String, active: Boolean, activeColor: Color) {
     val p = LocalDmtPalette.current
+    if (LocalMaterialStyle.current) {
+        SuggestionChip(
+            onClick = {},
+            label = { Text(text, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+            colors = SuggestionChipDefaults.suggestionChipColors(
+                containerColor = if (active) activeColor.copy(alpha = 0.2f) else Color.Transparent,
+                labelColor = if (active) activeColor else p.inkDim
+            ),
+            border = SuggestionChipDefaults.suggestionChipBorder(
+                enabled = true,
+                borderColor = if (active) activeColor else p.inkDim
+            )
+        )
+        return
+    }
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(3.dp))
@@ -1035,6 +1080,13 @@ private fun Annunciator(text: String, active: Boolean, activeColor: Color) {
 @Composable
 private fun StatCell(label: String, value: String, modifier: Modifier) {
     val p = LocalDmtPalette.current
+    if (LocalMaterialStyle.current) {
+        Column(modifier = modifier.padding(vertical = 8.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, color = p.inkMuted, style = MaterialTheme.typography.labelSmall)
+            Text(value, color = p.ink, style = MaterialTheme.typography.titleMedium)
+        }
+        return
+    }
     Column(
         modifier = modifier.padding(vertical = 8.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1236,20 +1288,28 @@ private fun ScreenshotTab(
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(320f / 240f)
-                .clip(RoundedCornerShape(6.dp))
-                .background(p.display)
-                .border(1.dp, p.hairlineHi, RoundedCornerShape(6.dp)),
-            contentAlignment = Alignment.Center
-        ) {
+        val shot: @Composable () -> Unit = {
             Image(
                 bitmap = (hwBitmap ?: liveBmp).asImageBitmap(),
                 contentDescription = "DMT-99 Ekran",
                 modifier = Modifier.fillMaxSize()
             )
+        }
+        if (LocalMaterialStyle.current) {
+            Card(
+                modifier = Modifier.fillMaxWidth().aspectRatio(320f / 240f),
+                colors = CardDefaults.cardColors(containerColor = p.display)
+            ) { shot() }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(320f / 240f)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(p.display)
+                    .border(1.dp, p.hairlineHi, RoundedCornerShape(6.dp)),
+                contentAlignment = Alignment.Center
+            ) { shot() }
         }
     }
 }
@@ -1286,9 +1346,9 @@ private fun DataloggerTab(
                 modifier = Modifier.fillMaxWidth().background(p.panel).padding(horizontal = 10.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("ZAMAN", color = p.inkMuted, fontSize = 10.sp, fontFamily = dmtMono())
-                Text("MOD", color = p.inkMuted, fontSize = 10.sp, fontFamily = dmtMono())
-                Text("DEĞER", color = p.inkMuted, fontSize = 10.sp, fontFamily = dmtMono())
+                DmtCaption("ZAMAN")
+                DmtCaption("MOD")
+                DmtCaption("DEĞER")
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
             LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
@@ -1524,7 +1584,7 @@ private fun DeviceOtaTab(
             SettingValueRow("Stil", styleNames[reading.styleIdx]) {
                 onSendCtrl(15, 1 - reading.styleIdx)
             }
-            if (Build.VERSION.SDK_INT >= 31) {
+            if (Build.VERSION.SDK_INT >= 31 && LocalMaterialStyle.current) {
                 SettingValueRow("Renk kaynağı", if (colorSrc == "wall") "Duvar kâğıdı" else "Cihaz teması") {
                     onColorSrc(if (colorSrc == "wall") "device" else "wall")
                 }
@@ -1601,6 +1661,16 @@ private fun DeviceOtaTab(
 @Composable
 private fun TechTextField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
     val p = LocalDmtPalette.current
+    if (LocalMaterialStyle.current) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            placeholder = { Text(placeholder) },
+            modifier = Modifier.fillMaxWidth()
+        )
+        return
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1626,6 +1696,14 @@ private fun TechTextField(value: String, onValueChange: (String) -> Unit, placeh
 @Composable
 private fun KeyValRow(k: String, v: String) {
     val p = LocalDmtPalette.current
+    if (LocalMaterialStyle.current) {
+        ListItem(
+            headlineContent = { Text(k) },
+            trailingContent = { Text(v, fontWeight = FontWeight.Medium) },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+        )
+        return
+    }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(k, color = p.inkMuted, fontSize = 11.sp, fontFamily = dmtMono())
         Text(v, color = p.ink, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = dmtMono())
@@ -1635,6 +1713,16 @@ private fun KeyValRow(k: String, v: String) {
 @Composable
 private fun SettingValueRow(label: String, value: String, showDivider: Boolean = true, onClick: () -> Unit) {
     val p = LocalDmtPalette.current
+    if (LocalMaterialStyle.current) {
+        ListItem(
+            headlineContent = { Text(label) },
+            trailingContent = { Text(value, color = p.accent, fontWeight = FontWeight.Bold, maxLines = 1) },
+            modifier = Modifier.clickable(onClick = onClick),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+        )
+        if (showDivider) HorizontalDivider(color = p.hairline)
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1712,6 +1800,16 @@ private fun SettingToggleRow(label: String, isOn: Boolean, showDivider: Boolean 
 @Composable
 private fun StepPill(symbol: String, onClick: () -> Unit) {
     val p = LocalDmtPalette.current
+    if (LocalMaterialStyle.current) {
+        FilledTonalButton(
+            onClick = onClick,
+            modifier = Modifier.size(width = 40.dp, height = 36.dp),
+            contentPadding = PaddingValues(0.dp)
+        ) {
+            Text(symbol, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        }
+        return
+    }
     Box(
         modifier = Modifier
             .size(width = 34.dp, height = 28.dp)
@@ -1861,21 +1959,24 @@ private fun PadHoldButton(
     onPressChanged: (Boolean) -> Unit
 ) {
     val p = LocalDmtPalette.current
+    if (LocalMaterialStyle.current) {
+        Surface(
+            modifier = (if (fillWidth) Modifier.fillMaxWidth().height(height) else Modifier.size(width, height)).padPress(onPressChanged),
+            shape = RoundedCornerShape(16.dp),
+            color = if (pressed) accent.copy(alpha = 0.28f) else p.panel,
+            border = BorderStroke(if (pressed) 2.dp else 1.dp, if (pressed) accent else p.hairlineHi)
+        ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(label, color = if (pressed) accent else p.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            }
+        }
+        return
+    }
     val mod = (if (fillWidth) Modifier.fillMaxWidth().height(height) else Modifier.size(width, height))
         .clip(RoundedCornerShape(8.dp))
         .background(if (pressed) accent.copy(alpha = 0.28f) else p.panel)
         .border(if (pressed) 2.dp else 1.dp, if (pressed) accent else p.hairlineHi, RoundedCornerShape(8.dp))
-        .pointerInput(Unit) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
-                onPressChanged(true)
-                try {
-                    waitForUpOrCancellation()
-                } finally {
-                    onPressChanged(false)
-                }
-            }
-        }
+        .padPress(onPressChanged)
     Box(modifier = mod, contentAlignment = Alignment.Center) {
         Text(
             label,
@@ -2048,6 +2149,19 @@ private fun ResistorCodeCard(info: ResistorInfo) {
                     Text(b.name, color = p.ink, fontSize = 10.sp, fontFamily = dmtMono())
                 }
             }
+        }
+    }
+}
+
+// Basılı tutma jesti (PadHoldButton iki stilde de kullanır)
+private fun Modifier.padPress(onPressChanged: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        onPressChanged(true)
+        try {
+            waitForUpOrCancellation()
+        } finally {
+            onPressChanged(false)
         }
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontFamily
 
 // Ekran rolleri: Klasik ve Material stilinin ortak renk sözleşmesi
@@ -141,20 +142,25 @@ fun dmtColorScheme(material: Boolean, wallpaper: Boolean, themeIdx: Int, context
     else -> seedColorScheme(dmtThemeAccent(themeIdx), light = themeIdx == 1)
 }
 
-fun materialPalette(cs: ColorScheme): DmtPalette = DmtPalette(
-    chassis = cs.background,
-    panel = cs.surfaceContainer,
-    display = cs.surfaceContainerLowest,
-    hairline = cs.outlineVariant,
-    hairlineHi = cs.outline,
-    accent = cs.primary,
-    hold = cs.tertiary,
-    ok = cs.secondary,
-    fault = cs.error,
-    ink = cs.onSurface,
-    inkMuted = cs.onSurfaceVariant,
-    inkDim = cs.outline
-)
+// Anlamsal renkler (HOLD amber, REL/OK yeşil, hata kırmızı) her stilde sabit kalır.
+// Açık yüzeyde (Kağıt) aynı tonlar okunsun diye koyulaştırılmış varyantları kullanılır.
+fun materialPalette(cs: ColorScheme): DmtPalette {
+    val light = cs.surface.luminance() > 0.5f
+    return DmtPalette(
+        chassis = cs.background,
+        panel = cs.surfaceContainer,
+        display = cs.surfaceContainerLowest,
+        hairline = cs.outlineVariant,
+        hairlineHi = cs.outline,
+        accent = cs.primary,
+        hold = if (light) Color(0xFF8A5A00) else classicPalette.hold,
+        ok = if (light) Color(0xFF1B7A3A) else classicPalette.ok,
+        fault = if (light) Color(0xFFB3261E) else classicPalette.fault,
+        ink = cs.onSurface,
+        inkMuted = cs.onSurfaceVariant,
+        inkDim = cs.outline
+    )
+}
 
 @Composable
 fun DmtTheme(scheme: ColorScheme, palette: DmtPalette, material: Boolean, content: @Composable () -> Unit) {
