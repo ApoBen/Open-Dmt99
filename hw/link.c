@@ -105,9 +105,7 @@ bool link_poll(const ui_t *u, uint32_t now_ms, uint16_t *band_px, link_cmd_t *ou
     // [14..15] CRC-16 (LE)
     uint8_t f[16];
     f[0] = 0xD9u; f[1] = 0x54u;
-    // [2] düşük 2 bit st; bit2-3 tema üst bitleri (tema 4 bit), bit4-6 Oto-Tut süresi (sn), bit7 stil
-    f[2] = (uint8_t)((u->r.st & 3u) | (((u->set.theme >> 2) & 3u) << 2) | ((u->set.ahold_s & 7u) << 4) |
-                     ((u->set.style & 1u) << 7));
+    f[2] = link_f2(u->r.st, u->set.theme, u->set.ahold_s, u->set.style);
     f[3] = u->r.mode;
     f[4] = u->r.unit;
     f[5] = u->r.decimals;
