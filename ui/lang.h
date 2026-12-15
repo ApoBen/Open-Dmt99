@@ -87,7 +87,8 @@ enum { LANG_TR, LANG_EN, LANG_N };
     X(OFF, "Kapalı", "Off") \
     X(WIFI, "Wi-Fi", "Wi-Fi") \
     X(BLE, "BLE", "BLE") \
-    X(GALLERY, "Dosyalar (SS)", "Files (SS)") \
+    X(GALLERY, "Dosyalar", "Files") \
+    X(SS_TAG, "SS", "SS") \
     X(GAMES, "Oyunlar", "Games") \
     X(INFO, "Sistem bilgisi", "System info") \
     X(INFO_OPEN, "Aç >", "Open >") \

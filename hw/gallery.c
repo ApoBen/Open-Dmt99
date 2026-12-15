@@ -8,6 +8,7 @@
 #include "../game/voltdoom.h"
 #include "../ui/fonts.h"
 #include "../ui/gfx.h"
+#include "../ui/lang.h"
 #include "../ui/theme.h"
 #include <string.h>
 
@@ -172,22 +173,23 @@ static void run_nes_emulator(uint16_t *band_px, const uint8_t *rom, uint32_t len
     while (keys_raw()) sys_feed();
 }
 
-// ---- 1. AYARLAR -> DOSYALAR (SS): Yalnızca Ekran Görüntüleri ----
+// ---- 1. AYARLAR -> DOSYALAR: 0. satır Oyunlar klasörü, sonraki satırlar ekran görüntüleri (slots[sel-1]) ----
 static void draw_ss_list(const ui_t *u, uint16_t *band_px, const uint8_t *slots, uint8_t count, uint8_t sel) {
     const theme_t *T = &themes[u->set.theme < THEME_N ? u->set.theme : 0];
     const fontset_t *F = &fontsets[u->set.font < FONT_N ? u->set.font : 0];
     char hdr[32], name[16];
-    memcpy(hdr, "EKRAN GORUNTULERI (", 19);
-    char *p = put_u8(hdr + 19, count);
+    memcpy(hdr, "DOSYALAR (", 10);
+    char *p = put_u8(hdr + 10, count);
     *p++ = '/';
     p = put_u8(p, W25Q_SS_SLOTS);
     *p++ = ')';
     *p = 0;
 
     enum { VIS = 7, ROW_H = 24 };
+    int rows = count + 1; // 0. satır klasör; count == 0 ise yalnızca o satır
     int first = 0;
     if (sel >= VIS) first = sel - VIS + 1;
-    if (count > VIS && first > count - VIS) first = count - VIS;
+    if (rows > VIS && first > rows - VIS) first = rows - VIS;
     if (first < 0) first = 0;
 
     for (int y = 0; y < LCD_H; y += BAND_H) {
@@ -198,35 +200,42 @@ static void draw_ss_list(const ui_t *u, uint16_t *band_px, const uint8_t *slots,
         gfx_rect(&b, 0, 30, LCD_W, 1, T->line);
         gfx_text(&b, &F->m, 12, 21, hdr, T->acc, T->pan);
 
-        if (count == 0) {
-            gfx_text(&b, &F->m, 54, 110, "Kayitli ekran goruntusu yok", T->dim, T->bg);
-            gfx_text(&b, &F->s, 52, 134, "Olcumde NCV uzun bas: SS al", T->acc, T->bg);
-        } else {
-            for (int r = 0; r < VIS && first + r < count; r++) {
-                int i = first + r;
-                int top = 36 + r * ROW_H;
-                bool is_sel = (i == sel);
-                uint16_t bg = is_sel ? T->pan : T->bg;
-                if (is_sel) {
-                    gfx_rect(&b, 0, top, 314, ROW_H, T->pan);
-                    gfx_rect(&b, 0, top, 3, ROW_H, T->acc);
-                }
-                fmt_slot_name(name, slots[i]);
-                gfx_text(&b, &F->m, 14, top + 17, name, is_sel ? T->fg : T->dim, bg);
+        for (int r = 0; r < VIS && first + r < rows; r++) {
+            int i = first + r;
+            int top = 36 + r * ROW_H;
+            bool is_sel = (i == sel);
+            uint16_t bg = is_sel ? T->pan : T->bg;
+            uint16_t fg = is_sel ? T->fg : T->dim;
+            if (is_sel) {
+                gfx_rect(&b, 0, top, 314, ROW_H, T->pan);
+                gfx_rect(&b, 0, top, 3, ROW_H, T->acc);
+            }
+            if (i == 0) {
+                // Klasör simgesi: sekme + gövde
+                gfx_rect(&b, 12, top + 7, 8, 3, fg);
+                gfx_rect(&b, 12, top + 10, 18, 11, fg);
+                gfx_text(&b, &F->m, 40, top + 17, tr(u->set.lang, STR_GAMES), fg, bg);
+            } else {
+                // Ekran çerçevesi simgesi + SS etiketi + dosya adı
+                gfx_rect(&b, 12, top + 6, 18, 13, fg);
+                gfx_rect(&b, 14, top + 8, 14, 9, bg);
+                gfx_text(&b, &F->s, 38, top + 16, tr(u->set.lang, STR_SS_TAG), is_sel ? T->acc : T->dim, bg);
+                fmt_slot_name(name, slots[i - 1]);
+                gfx_text(&b, &F->m, 62, top + 17, name, fg, bg);
                 gfx_text(&b, &F->s, 250, top + 16, "150 KB", is_sel ? T->acc : T->dim, bg);
             }
-            if (count > VIS) {
-                int track_h = VIS * ROW_H;
-                int thumb_h = (track_h * VIS) / count;
-                int thumb_y = 36 + ((track_h - thumb_h) * first) / (count - VIS);
-                gfx_rect(&b, 316, 36, 2, track_h, T->pan);
-                gfx_rect(&b, 316, thumb_y, 2, thumb_h, T->acc);
-            }
+        }
+        if (rows > VIS) {
+            int track_h = VIS * ROW_H;
+            int thumb_h = (track_h * VIS) / rows;
+            int thumb_y = 36 + ((track_h - thumb_h) * first) / (rows - VIS);
+            gfx_rect(&b, 316, 36, 2, track_h, T->pan);
+            gfx_rect(&b, 316, thumb_y, 2, thumb_h, T->acc);
         }
         gfx_rect(&b, 0, 214, LCD_W, 26, T->pan);
         gfx_rect(&b, 0, 214, LCD_W, 1, T->line);
         gfx_text(&b, &F->s, 8, 231,
-                 count ? "V:Gor  mA:Sil  HOLD(1s):Tum  AUTO:Cik" : "AUTO / POWER: Ayarlara don",
+                 sel == 0 ? "V:Ac  AUTO:Cik" : "V:Gor  mA:Sil  HOLD(1s):Tum  AUTO:Cik",
                  T->dim, T->pan);
         lcd_rect(0, y, LCD_W, BAND_H, band_px, LCD_W);
     }
@@ -296,6 +305,7 @@ static bool confirm_delete(const ui_t *u, uint16_t *band_px, const char *what) {
     }
 }
 
+// sel: 0 = Oyunlar klasörü, k > 0 = ekran görüntüsü slots[k-1]. Liste her zaman en az 1 satırdır.
 void gallery_run(const ui_t *u, uint16_t *band_px) {
     beep_set(false); // Menü tuş bipi asılı kalmasın!
     uint8_t slots[W25Q_SS_SLOTS];
@@ -319,39 +329,48 @@ void gallery_run(const ui_t *u, uint16_t *band_px) {
         if (down & GK_POWER) return;
 
         if (!preview) {
+            uint8_t rows = (uint8_t)(count + 1u);
             if (down & GK_AUTO) return;
-            if (count > 0) {
-                if (down & GK_HOLD) { sel = (uint8_t)((sel + count - 1u) % count); quick_beep(u->set.buzzer != 0, 15); dirty = true; }
-                if (down & GK_NCV)  { sel = (uint8_t)((sel + 1u) % count); quick_beep(u->set.buzzer != 0, 15); dirty = true; }
-                if (down & GK_V)    { preview = true; quick_beep(u->set.buzzer != 0, 15); dirty = true; }
-                if ((down & GK_A) && (fmt_slot_name(nm, slots[sel]), dirty = true, confirm_delete(u, band_px, nm))) {
-                    if (w25q_delete_slot(slots[sel])) {
-                        count = w25q_ss_list(slots);
-                        if (sel >= count && count > 0) sel = (uint8_t)(count - 1u);
-                        quick_beep(u->set.buzzer != 0, 45);
-                        dirty = true;
-                    }
+            if (down & GK_HOLD) { sel = (uint8_t)((sel + rows - 1u) % rows); quick_beep(u->set.buzzer != 0, 15); dirty = true; }
+            if (down & GK_NCV)  { sel = (uint8_t)((sel + 1u) % rows); quick_beep(u->set.buzzer != 0, 15); dirty = true; }
+            if (down & GK_V) {
+                if (sel == 0) {
+                    console_run(u, band_px);
+                    while (keys_raw()) sys_feed();
+                    ks = (keys_t){0}; // console AUTO/POWER ile çıktı; gallery bunu yeni basış saymasın
+                } else {
+                    preview = true; quick_beep(u->set.buzzer != 0, 15);
                 }
-                if ((ks.down & GK_HOLD) && held >= 1000u && !long_done) {
-                    long_done = true;
-                    if (confirm_delete(u, band_px, "TUM EKRAN GORUNTULERI")) {
-                        w25q_delete_all();
-                        count = 0; sel = 0;
-                        quick_beep(u->set.buzzer != 0, 80);
-                    }
+                dirty = true;
+            }
+            if (sel > 0 && (down & GK_A) && (fmt_slot_name(nm, slots[sel - 1u]), dirty = true, confirm_delete(u, band_px, nm))) {
+                if (w25q_delete_slot(slots[sel - 1u])) {
+                    count = w25q_ss_list(slots);
+                    if (sel > count) sel = count;
+                    quick_beep(u->set.buzzer != 0, 45);
                     dirty = true;
                 }
             }
+            if (count > 0 && (ks.down & GK_HOLD) && held >= 1000u && !long_done) {
+                long_done = true;
+                if (confirm_delete(u, band_px, "TUM EKRAN GORUNTULERI")) {
+                    w25q_delete_all();
+                    count = 0; sel = 0;
+                    quick_beep(u->set.buzzer != 0, 80);
+                }
+                dirty = true;
+            }
         } else {
+            // Önizlemede sel ekran görüntüsü satırıdır: 1..count
             if (down & GK_AUTO) { preview = false; quick_beep(u->set.buzzer != 0, 15); dirty = true; }
-            else if (down & GK_A) { sel = (uint8_t)((sel + count - 1u) % count); quick_beep(u->set.buzzer != 0, 12); dirty = true; }
-            else if (down & GK_V) { sel = (uint8_t)((sel + 1u) % count); quick_beep(u->set.buzzer != 0, 12); dirty = true; }
-            else if ((down & GK_HOLD) && (fmt_slot_name(nm, slots[sel]), dirty = true, confirm_delete(u, band_px, nm))) {
-                if (w25q_delete_slot(slots[sel])) {
+            else if (down & GK_A) { sel = (uint8_t)((sel - 1u + count - 1u) % count + 1u); quick_beep(u->set.buzzer != 0, 12); dirty = true; }
+            else if (down & GK_V) { sel = (uint8_t)(sel % count + 1u); quick_beep(u->set.buzzer != 0, 12); dirty = true; }
+            else if ((down & GK_HOLD) && (fmt_slot_name(nm, slots[sel - 1u]), dirty = true, confirm_delete(u, band_px, nm))) {
+                if (w25q_delete_slot(slots[sel - 1u])) {
                     count = w25q_ss_list(slots);
                     quick_beep(u->set.buzzer != 0, 45);
                     if (count == 0) { sel = 0; preview = false; }
-                    else if (sel >= count) sel = (uint8_t)(count - 1u);
+                    else if (sel > count) sel = count;
                     dirty = true;
                 }
             }
@@ -359,7 +378,7 @@ void gallery_run(const ui_t *u, uint16_t *band_px) {
 
         if (dirty) {
             dirty = false;
-            if (preview && count > 0) draw_preview(u, band_px, slots[sel], sel, count);
+            if (preview) draw_preview(u, band_px, slots[sel - 1u], (uint8_t)(sel - 1u), count);
             else draw_ss_list(u, band_px, slots, count, sel);
         }
     }

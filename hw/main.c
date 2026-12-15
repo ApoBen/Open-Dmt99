@@ -295,10 +295,9 @@ int main(void) {
                 u.screen = SCR_MAIN;
                 released = false;
                 need_draw = true;
-            } else if (u.screen == SCR_MENU && (u.sel == MI_GALLERY || u.sel == MI_GAMES) && (down & (K_V | K_A))) {
+            } else if (u.screen == SCR_MENU && u.sel == MI_GALLERY && (down & (K_V | K_A))) {
                 uart_command(0x0C); // Sessiz DC V: galeri/oyun sırasında ASIC buzzer'ı ötmesin
-                if (u.sel == MI_GALLERY) gallery_run(&u, band_px);
-                else console_run(&u, band_px);
+                gallery_run(&u, band_px);
                 while (keys_raw()) sys_feed();
                 k = (keys_t){0};
                 uart_command(wire_id(id)); // Eski ölçüm moduna dön
