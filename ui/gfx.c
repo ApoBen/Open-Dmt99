@@ -70,6 +70,9 @@ static const glyph_t *find_glyph(const font_t *f, uint32_t cp) {
     return NULL;
 }
 
+// Glif verisi nibble akışı (tools/rle.py): 1-14 tek piksel; 0 ve 15 ardından (koşu - 1) nibble'ı.
+static inline int nib(const uint8_t *p, int k) { return k & 1 ? p[k >> 1] & 15 : p[k >> 1] >> 4; }
+
 int gfx_text(band_t *b, const font_t *f, int x, int base, const char *utf8, uint16_t fg, uint16_t bg) {
     int pen = x;
     const char *s = utf8;
@@ -78,33 +81,42 @@ int gfx_text(band_t *b, const font_t *f, int x, int base, const char *utf8, uint
     while ((cp = utf8_next(&s)) != 0) {
         const glyph_t *g = find_glyph(f, cp);
         if (!g) continue; // eksik glyph atlanır
-        int stride = (g->w + 1) / 2;
         const uint8_t *gp = f->px + g->off;
         int left = pen + g->x;
         int top = base - g->y; // y: tabandan yukarı; negatifse (ör. 'ğ') tabanın altına iner
-        for (int row = 0; row < g->h; row++) {
-            int y = top + row;
-            if (y < b->y0) continue;
-            if (y >= b->y0 + b->h) break;
-            int ly = y - b->y0;
-            for (int col = 0; col < g->w; col++) {
-                int xx = left + col;
-                if (xx < 0 || xx >= LCD_W) continue;
-                uint8_t byte = gp[row * stride + col / 2];
-                int a = (col % 2 == 0) ? byte >> 4 : byte & 0x0F;
-                if (a == 0) continue;
-                uint16_t dst = b->px[ly * LCD_W + xx];
-                int r1 = fg >> 11, g1 = fg >> 5 & 63, b1 = fg & 31;
-                int r2 = dst >> 11, g2 = dst >> 5 & 63, b2 = dst & 31;
-                int r = (r1 * a + r2 * (15 - a) + 7) / 15;
-                int gg = (g1 * a + g2 * (15 - a) + 7) / 15;
-                int bb = (b1 * a + b2 * (15 - a) + 7) / 15;
-                b->px[ly * LCD_W + xx] = (uint16_t)((r << 11) | (gg << 5) | bb);
+        int bot = b->y0 + b->h, k = 0, r = 0, c = 0;
+        if (top + g->h <= b->y0 || top >= bot) { pen += g->adv; continue; }
+        while (r < g->h && top + r < bot) {
+            int a = nib(gp, k++), run = 1;
+            if (a == 0 || a == 15) run += nib(gp, k++);
+            if (a == 0) { c += run; while (c >= g->w) { c -= g->w; r++; } continue; }
+            for (; run > 0; run--) {
+                int y = top + r, xx = left + c;
+                if (y >= b->y0 && y < bot && xx >= 0 && xx < LCD_W) {
+                    uint16_t *p = &b->px[(y - b->y0) * LCD_W + xx];
+                    if (a == 15) *p = fg;
+                    else {
+                        uint16_t dst = *p;
+                        int r1 = fg >> 11, g1 = fg >> 5 & 63, b1 = fg & 31;
+                        int r2 = dst >> 11, g2 = dst >> 5 & 63, b2 = dst & 31;
+                        int rr = (r1 * a + r2 * (15 - a) + 7) / 15;
+                        int gg = (g1 * a + g2 * (15 - a) + 7) / 15;
+                        int bb = (b1 * a + b2 * (15 - a) + 7) / 15;
+                        *p = (uint16_t)((rr << 11) | (gg << 5) | bb);
+                    }
+                }
+                if (++c == g->w) { c = 0; r++; }
             }
         }
         pen += g->adv;
     }
     return pen;
+}
+
+void gfx_glyph_box(const font_t *f, uint32_t cp, int *top, int *h) {
+    const glyph_t *g = find_glyph(f, cp);
+    *top = g ? g->y : 0;
+    *h = g ? g->h : 0;
 }
 
 int gfx_text_w(const font_t *f, const char *utf8) {

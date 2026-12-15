@@ -32,16 +32,20 @@ bool cont_feed(cont_t *c, const reading_t *r, uint32_t now) {
     bool high = !valid || is_high(r);
     
     if (low) {
+        c->want_off = false;
         if (!c->on) { c->on = true; c->t_on = now; }
     } else if (high) {
-        if (c->on && now - c->t_on >= 60) { c->on = false; c->t_rx = now - 1000; }
-        else if (c->on) { c->t_rx = now - 1000; }
+        if (c->on && now - c->t_on >= 60) { c->on = false; c->want_off = false; }
+        else if (c->on) { c->want_off = true; }
     }
-    // middle: no change
+    // middle: no change (want_off da korunur)
     return c->on;
 }
 
 bool cont_tick(cont_t *c, uint32_t now) {
-    if (c->on && now - c->t_on >= 60 && now - c->t_rx >= 1000) c->on = false;
+    if (c->on && now - c->t_on >= 60 && (c->want_off || now - c->t_rx >= 1000)) {
+        c->on = false;
+        c->want_off = false;
+    }
     return c->on;
 }

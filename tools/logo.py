@@ -6,6 +6,7 @@ ui/logo_data.c üç 'harfli' bir fonttur: A zemin gölgesi, B kurt, C geyik; gfx
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from rle import rle
 
 ROOT = Path(__file__).resolve().parent.parent
 S, OX, OY = 8, 10, 14  # üst örnekleme ve çizim kaydırması; koordinatlar 220x210 ızgarada
@@ -60,9 +61,7 @@ def write_c(height):
         q = im.point([(v * 15 + 127) // 255 for v in range(256)])
         l, t, r, b = q.getbbox()
         glyphs.append(f"{{'{ch}', {len(px)}, {r - l}, {b - t}, {l}, {height - t - 10}, 0}}")
-        for y in range(t, b):
-            row = [q.getpixel((x, y)) for x in range(l, r)] + [0]
-            px += [row[i] << 4 | row[i + 1] for i in range(0, r - l, 2)]
+        px += rle([q.getpixel((x, y)) for y in range(t, b) for x in range(l, r)])
     lines = "\n".join("    " + ", ".join(map(str, px[i:i + 24])) + "," for i in range(0, len(px), 24))
     (ROOT / "ui/logo_data.c").write_text(
         "// SPDX-License-Identifier: GPL-3.0-or-later\n// tools/logo.py üretir, elle değiştirme.\n#include \"logo.h\"\n"

@@ -1,7 +1,14 @@
 *.BIN
 *.bin
 *.zip
+*.nes
+*.NES
 yedek/
 build/
 .orch/
 __pycache__/
+esp32/target/
+esp32/wifi.local
+android/.gradle/
+android/app/build/
+android/local.properties

@@ -31,5 +31,8 @@ int main(void) {
     for (int i = 0; i < 4; i++) b[2 + i] = 0;
     b[6] = b[7] = b[8] = 0; m = MD_CAP; assert(packet_read(b, 12, &m, &r) && r.st == RD_BUSY); // kondansatörde boş ekran: ölçülüyor
     { uint8_t m = packet_mode(0x0E); reading_t r; assert(m == MD_DIODE); for (unsigned i = 0; i < sizeof packets / sizeof *packets; i++) { if (!strcmp(packets[i].name, "continuity_open")) assert(packet_read(packets[i].b, packets[i].n, &m, &r) && r.mode == MD_DIODE && r.st == RD_OL && !r.automode); if (!strcmp(packets[i].name, "resistance_1kohm") && packet_read(packets[i].b, packets[i].n, &m, &r)) assert(r.mode == MD_CONT); } }
+    // Stok V2.4 kuralı: TEMP / mA AC-DC modlarında boş hane (17) '0' sayılır
+    { uint8_t p[12] = {0x5a, 0xa5, 0x00, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x20, 0, 0, 0}; // d0=0x0a('1'), d1..d3=0x00(boş), unit=°C
+      uint8_t m = MD_TEMP; reading_t r; assert(packet_read(p, 12, &m, &r) && r.st == RD_OK && r.value == 1000 && r.unit == UN_C); }
     puts("test_packet OK");
 }

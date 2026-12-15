@@ -43,8 +43,29 @@ bool packet_read(const uint8_t *p, size_t n, uint8_t *mode, reading_t *r) {
         o.value = x.mantissa;
         o.decimals = x.decimal_after ? (uint8_t)(4 - x.decimal_after) : 0;
     } else {
+        // Stok V2.4 (0x800bfec): sıcaklık ve mA AC/DC modlarında boş hane (17) '0' sayılır.
+        bool blank_as_zero = *mode == MD_TEMP || *mode == MD_ADC || *mode == MD_AAC;
+        if (blank_as_zero) {
+            bool ok = true, any_digit = false;
+            int32_t v = 0;
+            for (int i = 0; i < 4; i++) {
+                uint8_t s = x.symbols[i];
+                if (s < 10) { any_digit = true; v = v * 10 + s; }
+                else if (s == 17) v = v * 10;
+                else { ok = false; break; }
+            }
+            if (ok && any_digit) {
+                o.value = x.negative ? -v : v;
+                o.decimals = x.decimal_after ? (uint8_t)(4 - x.decimal_after) : 0;
+                *r = o;
+                return true;
+            }
+        }
         bool ol = false, blank = true;
-        for (int i = 0; i < 4; i++) { ol |= x.symbols[i] == 14; blank &= x.symbols[i] == 17; } // 14: L, 17: boş
+        for (int i = 0; i < 4; i++) {
+            ol |= x.symbols[i] == 14;
+            blank &= x.symbols[i] == 17 || x.symbols[i] == 16; // 14: L, 16: -, 17: boş
+        }
         if (ol) o.st = RD_OL;
         else if (blank && o.mode == MD_CAP) o.st = RD_BUSY;
         else return false;

@@ -17,5 +17,7 @@ int main(void) {
     assert(!F(MD_VDC, RD_OK, 1, 0, UN_V, 11000) && !F(MD_DIODE, RD_OK, 1, 0, UN_V, 11100) && !F(MD_RES, RD_NONE, 0, 0, UN_OHM, 11200) && !F(MD_RES, RD_BUSY, 0, 0, UN_OHM, 11300));
     c = (cont_t){0}; assert(F(MD_RES, RD_OK, 1, 0, UN_OHM, 4294967290u) && cont_tick(&c, 900) && !cont_tick(&c, 1100));
     c = (cont_t){0}; assert(F(MD_DIODE, RD_OK, 12, 3, UN_V, 100) && !F(MD_DIODE, RD_OK, 560, 3, UN_V, 300) && F(MD_DIODE, RD_OK, 29, 0, UN_MV, 400) && !F(MD_DIODE, RD_OL, 0, 0, UN_V, 500)); // diyot/süreklilik
+    // 60 ms dolmadan high gelip ardından ara değer gelse bile 60 ms'de susmalı
+    c = (cont_t){0}; assert(F(MD_RES, RD_OK, 5, 0, UN_OHM, 1000) && F(MD_RES, RD_OL, 0, 0, UN_OHM, 1020) && F(MD_RES, RD_OK, 40, 0, UN_OHM, 1040) && !cont_tick(&c, 1060));
     puts("test_cont OK");
 }

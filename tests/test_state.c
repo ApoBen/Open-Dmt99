@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../ui/ui.h"
+#include "../ui/theme.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -33,7 +34,11 @@ int main(void) {
     for (uint32_t k = 3500; k <= 8000; k += 500) feed(bz, k);
     assert(ui_busy(&u, 8100) == 5 && ui_busy(&u, 10001) == -1);
     feed(bz, 12000); assert(ui_busy(&u, 12000) == 0); // veri kesilip geldiyse baştan sayar
-    feed(rd(470, 0, MD_CAP, UN_UF), 12500); val(12500, "470"); assert(u.n == 1 && ui_busy(&u, 12500) == -1);
+    feed(rd(470, 0, MD_CAP, UN_UF), 12500); val(12500, "470"); assert(u.n == 1 && ui_busy(&u, 12500) == -1 && !ui_latched(&u, 12500));
+    // prob çekilince (0.00 nF veya bayat) kapasite son anlamlı değeri soluk tutar
+    feed(rd(12, 2, MD_CAP, UN_NF), 12800); assert(ui_latched(&u, 12800));
+    ui_latched_fmt(&u, t); assert(!strcmp(t, "470"));
+    feed(bz, 13000); assert(!ui_latched(&u, 13000)); // yeni ölçüm başlayınca eski tutulan silinir
     // zaman sayacı sarması
     feed(rd(1, 0, MD_VDC, UN_V), 0xFFFFFF00u); val(0x00000100u, "1"); val(0x00001000u, "----");
 
@@ -58,7 +63,8 @@ int main(void) {
     assert(!ui_key(&u, KEY_UP) && u.screen == SCR_MAIN);
     assert(!ui_key(&u, KEY_OK) && u.screen == SCR_MENU && u.sel == 0);
     assert(ui_key(&u, KEY_RIGHT) && u.set.lang == 1); assert(ui_key(&u, KEY_RIGHT) && u.set.lang == 0);
-    assert(!ui_key(&u, KEY_DOWN) && u.sel == MI_THEME); assert(ui_key(&u, KEY_LEFT) && u.set.theme == 3); ui_key(&u, KEY_RIGHT); assert(u.set.theme == 0);
+    assert(!ui_key(&u, KEY_DOWN) && u.sel == MI_THEME); assert(ui_key(&u, KEY_LEFT) && u.set.theme == THEME_N - 1); ui_key(&u, KEY_RIGHT); assert(u.set.theme == 0);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_STYLE && ui_key(&u, KEY_RIGHT) && u.set.style == 1 && ui_key(&u, KEY_RIGHT) && u.set.style == 0);
     ui_key(&u, KEY_DOWN); assert(ui_key(&u, KEY_RIGHT) && u.set.font == 1);
     ui_key(&u, KEY_DOWN); for (int i = 0; i < 3; i++) assert(ui_key(&u, KEY_RIGHT));
     assert(u.set.brightness == 100 && !ui_key(&u, KEY_RIGHT) && u.set.brightness == 100); // sonda durur
@@ -68,7 +74,18 @@ int main(void) {
     ui_key(&u, KEY_DOWN); ui_key(&u, KEY_LEFT); assert(u.set.start_last == 0);
     ui_key(&u, KEY_DOWN); assert(u.sel == MI_SPLASH && ui_key(&u, KEY_LEFT) && u.set.splash == SPLASH_CUSTOM && ui_key(&u, KEY_RIGHT) && u.set.splash == 0);
     ui_key(&u, KEY_DOWN); ui_key(&u, KEY_LEFT); assert(u.sel == MI_BUZZER && u.set.buzzer == 0);
-    ui_key(&u, KEY_DOWN); assert(u.sel == 0); ui_key(&u, KEY_UP); assert(u.sel == MI_BUZZER);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_VIEW && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_LIST && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_GRAPH && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_BIG && ui_key(&u, KEY_RIGHT) && u.set.view == VIEW_MAIN);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_RES_CODE && ui_key(&u, KEY_RIGHT) && u.set.res_code == 1 && ui_key(&u, KEY_LEFT) && u.set.res_code == 0);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_AHOLD && u.set.ahold_s == 1 && ui_key(&u, KEY_RIGHT) && u.set.ahold_s == 2 && ui_key(&u, KEY_LEFT) && ui_key(&u, KEY_LEFT) && u.set.ahold_s == 5 && ui_key(&u, KEY_RIGHT) && u.set.ahold_s == 1);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_WIFI && ui_key(&u, KEY_LEFT) && u.set.wifi_en == 0 && ui_key(&u, KEY_RIGHT) && u.set.wifi_en == 1);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_BLE && ui_key(&u, KEY_LEFT) && u.set.ble_en == 0 && ui_key(&u, KEY_RIGHT) && u.set.ble_en == 1);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_GALLERY);
+    ui_key(&u, KEY_DOWN); assert(u.sel == MI_INFO);
+    assert(!ui_key(&u, KEY_RIGHT) && u.screen == SCR_INFO);
+    assert(!ui_key(&u, KEY_OK) && u.screen == SCR_MENU && u.sel == MI_INFO);
+    assert(!ui_key(&u, KEY_LEFT) && u.screen == SCR_INFO);
+    assert(!ui_key(&u, KEY_UP) && u.screen == SCR_MENU && u.sel == MI_INFO);
+    ui_key(&u, KEY_DOWN); assert(u.sel == 0); ui_key(&u, KEY_UP); assert(u.sel == MI_INFO);
     assert(!ui_key(&u, KEY_OK) && u.screen == SCR_MAIN);
     uint8_t b[SETTINGS_SIZE]; settings_t o; settings_pack(&u.set, b); assert(settings_unpack(&o, b));
 
@@ -80,5 +97,55 @@ int main(void) {
     ui_key(&u, KEY_OK); ui_charging(&u, false); assert(u.screen == SCR_MENU); // şarjda değilken çağrı ekranı bozmaz
     for (int i = 0; i < UN_N; i++) assert(ui_unit(i));
     assert(!strcmp(ui_unit(UN_NONE), "") && !strcmp(ui_unit(UN_KOHM), "kΩ") && !strcmp(ui_unit(UN_UA), "µA") && !strcmp(ui_unit(UN_F), "°F"));
+
+    // yüksek voltaj uyarısı (HV!): >= 60 V DC, >= 30 V AC
+    ui_init(&u, &s);
+    feed(rd(599, 1, MD_VDC, UN_V), 1000); assert(!ui_hv(&u, 1000));
+    feed(rd(600, 1, MD_VDC, UN_V), 1100); assert(ui_hv(&u, 1100));
+    feed(rd(299, 1, MD_VAC, UN_V), 1200); assert(!ui_hv(&u, 1200));
+    feed(rd(300, 1, MD_VAC, UN_V), 1300); assert(ui_hv(&u, 1300));
+
+    // REL (bağıl ölçüm)
+    ui_init(&u, &s);
+    feed(rd(1000, 2, MD_VDC, UN_V), 1000); // 10.00 V
+    ui_rel_toggle(&u, 1000); assert(u.rel_on); val(1000, "0.00");
+    feed(rd(1235, 2, MD_VDC, UN_V), 1100); val(1100, "2.35");
+    ui_rel_toggle(&u, 1100); assert(!u.rel_on); val(1100, "12.35");
+
+    // mAh yük sayacı: 1.000 A x 3600 ms = 1.00 mAh
+    ui_init(&u, &s);
+    feed(rd(1000, 3, MD_ADC, UN_A), 1000);
+    feed(rd(1000, 3, MD_ADC, UN_A), 2000);
+    feed(rd(1000, 3, MD_ADC, UN_A), 3000);
+    feed(rd(1000, 3, MD_ADC, UN_A), 4000);
+    feed(rd(1000, 3, MD_ADC, UN_A), 4600);
+    ui_charge_fmt(&u, t); assert(!strcmp(t, "1.00"));
+
+    // Auto-HOLD: 3 kararlı örnekte kilitler, prob çekilince (OL/bayat) kilitli değeri tutar
+    ui_init(&u, &s);
+    ui_ahold_set(&u, true); assert(u.ahold_st == 1);
+    reading_t r5 = rd(500, 2, MD_VDC, UN_V); // 5.00 V
+    feed(r5, 4900);
+    assert(!ui_ahold_feed(&u, &r5, 4900));
+    assert(!ui_ahold_feed(&u, &r5, 5400)); // varsayılan 1 sn dolmadı
+    assert(ui_ahold_feed(&u, &r5, 5900) && u.ahold_st == 2); // 1 sn kararlı: kilitlendi
+    assert(!ui_ahold_feed(&u, &r5, 6000)); // aynı değerde tekrar biplemez
+    ol.mode = MD_VDC; feed(ol, 5000); val(5000, "5.00"); // prob çekilince 5.00 V tutulur
+    reading_t r12 = rd(1200, 2, MD_VDC, UN_V); // 12.00 V yeni ölçüm
+    assert(!ui_ahold_feed(&u, &r12, 6100) && !ui_ahold_feed(&u, &r12, 6600) && ui_ahold_feed(&u, &r12, 7100));
+    val(5500, "12.00");
+    ui_ahold_set(&u, true); u.set.ahold_s = 3; feed(r5, 8000);
+    assert(!ui_ahold_feed(&u, &r5, 8000) && !ui_ahold_feed(&u, &r5, 10900) && ui_ahold_feed(&u, &r5, 11000)); // 3 sn ayarı
+    ui_ahold_set(&u, false); assert(u.ahold_st == 0);
+
+    // uzaktan komut: bilinmeyen görünüm/tema yok sayılır, stil ve Büyük görünüm ayarlanır
+    ui_init(&u, &s);
+    assert(!ui_remote(&u, 12, 7) && u.set.view == s.view);
+    assert(ui_remote(&u, 12, VIEW_BIG) && u.set.view == VIEW_BIG);
+    assert(ui_remote(&u, 15, 1) && u.set.style == 1);
+    assert(!ui_remote(&u, 15, STYLE_N) && u.set.style == 1);
+    assert(!ui_remote(&u, 2, THEME_N) && u.set.theme == s.theme);
+    assert(ui_remote(&u, 14, 3) && u.set.ahold_s == 3 && !ui_remote(&u, 14, 0));
+    assert(!ui_remote(&u, 1, 0) && !ui_remote(&u, 6, 1) && !ui_remote(&u, 3, 50)); // main.c'de kalan anahtarlar
     puts("test_state OK");
 }

@@ -8,10 +8,12 @@ void delay_ms(uint32_t ms); // start.c'de
 // lcd.c
 void lcd_init(void);
 void lcd_band(const band_t *b);
+void lcd_rect(int x, int y, int w, int h, const uint16_t *px, int stride);
 // pwm.c
 void pwm_init(void);          // parlaklık 0, ses kapalı
 void bl_set(int percent);     // ekran parlaklığı, 0..100'e sınırlanır
 void beep_set(bool on);
+void beep_freq(uint32_t hz);  // 0 = sustur ve varsayılan tona dön, >0 = PWM frekansı (Hz)
 // uart.c
 void uart_init(void);
 void uart_isr(void);                  // USART1 kesmesinden çağrılır
