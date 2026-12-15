@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+from rle import rle
 
 ROOT = Path(__file__).resolve().parent.parent
 TEXT = "".join(map(chr, range(32, 127))) + "çğıöşüÇĞİÖŞÜΩµ°"
@@ -14,7 +15,7 @@ FONTS = [("s", 13, "Medium", TEXT), ("m", 16, "Medium", TEXT), ("l", 22, "Bold",
 
 
 def render(font, ch):
-    """ch'yi (64,128)'e 'ls' çizer; sıfırdan farklı 4 bit piksellerin sıkı kutusunu kırpıp satır baytları döndürür."""
+    """ch'yi (64,128)'e 'ls' çizer; sıfırdan farklı 4 bit piksellerin sıkı kutusunu kırpıp rle ile sıkıştırır."""
     img = Image.new("L", (256, 256))
     ImageDraw.Draw(img).text((64, 128), ch, anchor="ls", font=font, fill=255)
     if ch == " ":
@@ -23,11 +24,8 @@ def render(font, ch):
     nz = [(px[x, y], x, y) for y in range(256) for x in range(256) if (px[x, y] * 15 + 127) // 255]
     l, r = min(x for _, x, _ in nz), max(x for _, x, _ in nz)
     t, b = min(y for _, _, y in nz), max(y for _, _, y in nz)
-    w, rows = r - l + 1, []
-    for y in range(t, b + 1):
-        row = "".join(f"{(px[x, y] * 15 + 127) // 255:x}" for x in range(l, r + 1)) + "0" * (-w % 2)
-        rows += [bytes.fromhex(row[i:i + 2]) for i in range(0, len(row), 2)]
-    return l - 64, 128 - t, w, b - t + 1, b"".join(rows)
+    a = [(px[x, y] * 15 + 127) // 255 for y in range(t, b + 1) for x in range(l, r + 1)]
+    return l - 64, 128 - t, r - l + 1, b - t + 1, rle(a)
 
 
 def rows(items, n):

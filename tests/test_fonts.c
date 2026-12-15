@@ -31,7 +31,12 @@ static void check(const fontset_t *F) {
             assert(g->cp == ' ' || (g->w > 0 && g->h > 0));
             // boş kenar satırı/sütunu bırakılmaz: üst satırda en az bir dolu piksel
             int ink = g->cp == ' ';
-            for (int b = 0; b < (g->w + 1) / 2; b++) ink |= all[k]->px[g->off + b];
+            const uint8_t *p = all[k]->px + g->off;
+            for (int n = 0, c = 0; !ink && c < g->w; n++) { // tools/rle.py: 0 ve 15'ten sonra koşu nibble'ı
+                int a = n & 1 ? p[n / 2] & 15 : p[n / 2] >> 4;
+                if (a) ink = 1;
+                else c += 1 + (++n & 1 ? p[n / 2] & 15 : p[n / 2] >> 4);
+            }
             assert(ink);
         }
     for (int k = 0; k < 3; k++) {

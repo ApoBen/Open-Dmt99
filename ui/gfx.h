@@ -11,7 +11,7 @@
 // px: LCD_W * h piksel, RGB565. y0: bandın ekrandaki ilk satırı.
 typedef struct { uint16_t *px; int y0, h; } band_t;
 
-// Piksel verisi 4 bit kapsama (0-15), satır satır, her satır tam bayta tamamlanır, soldaki piksel üst 4 bitte.
+// Piksel verisi 4 bit kapsama (0-15), satır satır, tools/rle.py ile sıkıştırılmış; her glif bayt sınırında başlar.
 // x: kalem konumundan sola kenara, y: taban çizgisinden yukarı doğru üst kenara uzaklık.
 typedef struct { uint32_t cp, off; uint8_t w, h; int8_t x, y; uint8_t adv; } glyph_t;
 // g, cp'ye göre artan sıralı.

@@ -6,8 +6,9 @@
 #include <string.h>
 
 // 'A': 3x2, satırlar F08 / 0F0.  'ğ' (U+011F): 1x1 dolu, taban çizgisinin 1 altına iner.
-static const uint8_t px[] = {0xF0, 0x80, 0x0F, 0x00, 0xF0};
-static const glyph_t gl[] = {{'A', 0, 3, 2, 1, 2, 5}, {0x11F, 4, 1, 1, 0, 0, 4}};
+// tools/rle.py biçimi: F0 00 8 00 F0 00 (+ dolgu), ğ: F0
+static const uint8_t px[] = {0xF0, 0x00, 0x80, 0x0F, 0x00, 0x00, 0xF0};
+static const glyph_t gl[] = {{'A', 0, 3, 2, 1, 2, 5}, {0x11F, 6, 1, 1, 0, 0, 4}};
 static const font_t fnt = {gl, 2, px};
 
 // Ekranı h yüksekliğinde bantlarla çizer; her bant tam boyutta ayrı malloc, taşmayı ASan yakalar.
